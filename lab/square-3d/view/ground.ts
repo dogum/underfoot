@@ -76,7 +76,7 @@ export function groundMaterial(
           float way = h12(floor(pz)) * 6.283, near_ = exp(-dist / 7.);
           float straw = vn(mat2(cos(way), sin(way), -sin(way), cos(way)) * vW.xz * vec2(70., 9.));
           duff *= mix(1., .55 + .9 * smoothstep(.25, .85, straw), near_);
-          alb = mix(alb, duff, by * smoothstep(.22, .72, wood + (fbm(vW.xz * .35) - .5) * .5) * .88);`
+          alb = mix(alb, duff, by * smoothstep(.5, .88, wood + (fbm(vW.xz * .35) - .5) * .4) * .88);`
               : ''
           }
           alb = mix(vec3(.17, .17, .16), alb, uPhoto);
