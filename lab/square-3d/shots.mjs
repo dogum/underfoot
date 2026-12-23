@@ -30,12 +30,27 @@ const [slug = 'yosemite-valley', out = 'lab/square-3d/out/shots', ...only] = pro
       w.eye.pitch = 0.2;
       w.eye.step(0);
     },
+    /* on foot where the trees are thickest within 400 m, looking the way the sun shines */
+    woods: w => {
+      let best = [0, 0, -1];
+      for (let i = -8; i <= 8; i++)
+        for (let j = -8; j <= 8; j++) {
+          const x = i * 50 + 7,
+            z = j * 50 + 7,
+            t = w.trunk(x, z)?.d ?? 0,
+            a = w.ears().around(x, z, 1.7, 12),
+            v = t < 3 ? -1 : a.conifers + a.broadleaf;
+          if (v > best[2]) best = [x, z, v];
+        }
+      w.eye.stand(best[0], best[1], 2.4, 0.02);
+    },
     down: w => w.eye.place([5, 700, 10], [0, 0, 0]),
   },
   VIEWS =
     slug !== 'yosemite-valley'
       ? ANY
       : {
+          woods: ANY.woods,
           over: w => w.eye.home(),
           low: w => w.eye.place([-900, 260, 900], [150, 20, 150]),
           meadow: w => w.eye.stand(150, 150, 0.35, 0.12),
@@ -47,6 +62,11 @@ const [slug = 'yosemite-valley', out = 'lab/square-3d/out/shots', ...only] = pro
           dusk: w => (w.eye.place([-1100, 330, 700], [300, 120, -200]), w.hour(18.2)),
         };
 if (AT) VIEWS.at = `w => w.eye.place([${AT.slice(0, 3)}], [${AT.slice(3)}])`;
+const unknown = only.filter(k => !VIEWS[k]);
+if (unknown.length) {
+  console.error(`${slug} has no view called ${unknown.join(', ')}. It has: ${Object.keys(VIEWS).join(', ')}`);
+  process.exit(1);
+}
 mkdirSync(out, { recursive: true });
 const b = await chromium.launch({
     channel: 'chromium',

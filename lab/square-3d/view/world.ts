@@ -11,6 +11,9 @@ import {
   Scene,
   Timer,
   WebGLRenderer,
+  DataTexture,
+  LinearFilter,
+  RedFormat,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Meta } from '../src/build';
@@ -19,7 +22,8 @@ import { builtMaterial } from './built';
 import { Eye } from './eye';
 import { Ears } from './ears';
 import { Forest } from './forest';
-import { grass } from './grass';
+import { undergrowth } from './grass';
+import { heightMap } from './scatter';
 import { GROUND, groundMaterial } from './ground';
 import { heights, raster } from './heights';
 import { Light, toward } from './light';
@@ -110,7 +114,18 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
             if (c + a >= 0 && c + a < G && q + b >= 0 && q + b < G) cover[(q + b) * G + c + a] = 1;
       }
   });
-  const lawn = grass(meta.size, h, (core!.material as MeshStandardMaterial).map!, cover, G);
+  const shade = new DataTexture(forest.shade(meta.size, 2048), 2048, 2048, RedFormat);
+  shade.magFilter = shade.minFilter = LinearFilter;
+  shade.needsUpdate = true;
+  GROUND.uShade.value = shade;
+  const ground = core!.material as MeshStandardMaterial,
+    lawn = undergrowth({
+      size: meta.size,
+      height: heightMap(meta.size, G, h, cover),
+      photo: ground.map!,
+      shade,
+      wet: ground.roughnessMap,
+    });
   scene.add(lawn);
   const day = meta.photo.date
       ? Math.round(

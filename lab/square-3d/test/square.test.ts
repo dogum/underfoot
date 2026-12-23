@@ -14,6 +14,7 @@ import { species } from '../src/species';
 import { errors, fit } from '../src/terrain';
 import { inMemory, openTiff, readWindow } from '../src/tiff';
 import { crowns, sunAt } from '../src/trees';
+import { cards, STYLES } from '../view/crowns';
 import { banks, levels } from '../view/hear';
 
 const grid = (n: number, d: number, z: (x: number, y: number) => number): Grid => {
@@ -333,5 +334,31 @@ describe('what there is to hear', () => {
     expect(b[0].d).toBeCloseTo(8, 0);
     expect(b.length).toBe(3);
     expect(Math.sign(b[1].x)).toBe(-Math.sign(b[2].x));
+  });
+});
+
+describe('tree shapes', () => {
+  const foliage = (kind: 'conifer' | 'broadleaf', style: number) => {
+    const g = cards(kind, true, style),
+      p = g.attributes.position,
+      c = g.attributes.color;
+    return Array.from({ length: p.count }, (_, i) => i)
+      .filter(i => c.getX(i) < 1.5)
+      .map(i => [Math.hypot(p.getX(i), p.getZ(i)), p.getY(i)]);
+  };
+  it('fit the height and width the map gives them', () => {
+    for (const kind of ['conifer', 'broadleaf'] as const)
+      for (let s = 0; s < STYLES[kind]; s++) {
+        const f = foliage(kind, s),
+          wide = f.map(q => q[0]).sort((a, b) => a - b)[Math.floor(f.length * 0.98)];
+        expect(Math.max(...f.map(q => q[1]))).toBeCloseTo(1, 5);
+        expect(wide).toBeLessThan(1.3);
+        expect(wide).toBeGreaterThan(0.6);
+      }
+  });
+  it('leave an old pine bare low down and a fir full to the ground', () => {
+    const low = (s: number) => foliage('conifer', s).filter(q => q[1] < 0.25).length;
+    expect(low(1)).toBe(0);
+    expect(low(0)).toBeGreaterThan(200);
   });
 });

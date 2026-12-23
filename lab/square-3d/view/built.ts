@@ -39,7 +39,12 @@ export function builtMaterial(name: string, from: MeshStandardMaterial): MeshSta
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.2, .21, .22), glass_ * .6), glassCol, win * .94);`
             : name === 'roads'
               ? `float marked = step(50., vUv.x), x = vUv.x - marked * 100.;
-          diffuseColor.rgb *= mix(1., .8 + .4 * (vn(vW.xz * 9.) * .5 + vn(vW.xz * 2.1) * .5), .35 + .65 * near_);
+          /* asphalt has no hue of its own: the blue in the photo's came from the sky */
+          float tar = min(dot(diffuseColor.rgb, vec3(.3, .59, .11)), .2);
+          diffuseColor.rgb = mix(diffuseColor.rgb * .8, tar * vec3(.98, .95, .9), .85) * .74;
+          float worn = fbm(vW.xz * .45), grit = vn(vW.xz * 46.) * .5 + vn(vW.xz * 19.) * .5;
+          float split = smoothstep(.012, .0, abs(fbm(vW.xz * .55 + 5.) - .5)) * smoothstep(.5, .7, vn(vW.xz * .23)) * exp(-dist / 25.);
+          diffuseColor.rgb *= (.72 + .56 * worn) * mix(1., .62 + .76 * grit, exp(-dist / 14.)) * (1. - .45 * split);
           float line_ = smoothstep(.07, .04, abs(abs(x) - .13)) * marked;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .4, .06), line_ * .85);`
               : name === 'roofs'

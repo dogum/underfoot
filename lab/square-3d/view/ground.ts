@@ -1,9 +1,13 @@
 /** The ground's material: the photo with its own daylight divided out, rock grain on cliffs, grain up close, and water where the map has it. */
-import { MeshStandardMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { DataTexture, MeshStandardMaterial, SRGBColorSpace, Vector3 } from 'three';
 import type { Texture } from 'three';
 import { withAir } from './air';
 
-export const GROUND = { uPhotoSun: { value: new Vector3(0, 1, 0) }, uPhoto: { value: 1 } };
+export const GROUND = {
+  uPhotoSun: { value: new Vector3(0, 1, 0) },
+  uPhoto: { value: 1 },
+  uShade: { value: new DataTexture(new Uint8Array(4), 1, 1) as Texture },
+};
 
 export function groundMaterial(
   from: MeshStandardMaterial,
@@ -33,7 +37,7 @@ export function groundMaterial(
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <clipping_planes_pars_fragment>',
-          '#include <clipping_planes_pars_fragment>\nuniform vec3 uPhotoSun; uniform float uPhoto;',
+          '#include <clipping_planes_pars_fragment>\nuniform vec3 uPhotoSun; uniform float uPhoto; uniform sampler2D uShade;',
         )
         .replace(
           '#include <map_fragment>',
@@ -61,6 +65,20 @@ export function groundMaterial(
           float blue = smoothstep(0., .3, (alb.b - alb.g * .82) / max(tint_, .001)) * smoothstep(.2, .07, tint_);
           alb = mix(alb, tint_ * vec3(1.08, 1.02, .8), blue * ${core ? '(1. - steep)' : '.5 * land_'});
           alb *= (1. + .9 * dim) * .66;
+          ${
+            core
+              ? `/* near the eye, ground under trees is what falls from them, and no shadow in the photo is a black hole */
+          float wood = texture2D(uShade, vMapUv).r, by = exp(-dist / 150.) * (1. - steep);
+          alb *= mix(1., clamp(.034 / max(dot(alb, vec3(.3, .59, .11)), .003), 1., 4.), by * .85);
+          vec3 duff = mix(vec3(.05, .034, .021), vec3(.11, .076, .045), fbm(vW.xz * 1.1)) * (.62 + .76 * vn(vW.xz * 13.));
+          /* fallen needles: short strokes, each small patch lying its own way */
+          vec2 pz = vW.xz * 2.6 + (vec2(vn(vW.xz * 3.1), vn(vW.xz * 3.1 + 9.)) - .5) * 1.6;
+          float way = h12(floor(pz)) * 6.283, near_ = exp(-dist / 7.);
+          float straw = vn(mat2(cos(way), sin(way), -sin(way), cos(way)) * vW.xz * vec2(70., 9.));
+          duff *= mix(1., .55 + .9 * smoothstep(.25, .85, straw), near_);
+          alb = mix(alb, duff, by * smoothstep(.22, .72, wood + (fbm(vW.xz * .35) - .5) * .5) * .88);`
+              : ''
+          }
           alb = mix(vec3(.17, .17, .16), alb, uPhoto);
           float close = exp(-dist / 260.), mid_ = exp(-dist / 1400.);
           vec3 an = abs(wn);
@@ -107,6 +125,7 @@ export function groundMaterial(
         .replace(
           '#include <lights_fragment_maps>',
           `#include <lights_fragment_maps>
+${core ? '#if defined(RE_IndirectDiffuse)\n          irradiance *= 1. - .5 * wood * exp(-dist / 400.);\n#endif' : ''}
 ${wets ? '#if defined(RE_IndirectSpecular)\n          radiance *= mix(1., 1.15, wet);\n#endif' : ''}`,
         )
         .replace(

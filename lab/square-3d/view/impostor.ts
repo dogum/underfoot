@@ -19,14 +19,15 @@ import {
 import type { Texture, WebGLRenderer } from 'three';
 import type { Kind } from '../src/shapes';
 import { withAir } from './air';
-import { cards, DULL, LEAN, THROUGH } from './foliage';
+import { cards, LEAN } from './crowns';
+import { DULL, THROUGH } from './foliage';
 
 export interface Impostor {
   geometry: BufferGeometry;
   material: MeshStandardMaterial;
 }
 /** pictures of a tree from 0, 30, 60 and 90° up, two trees each, colour in one sheet and shape in another */
-export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture): Impostor {
+export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture, style: number): Impostor {
   const S = 256,
     COLS = 4,
     ROWS = 2,
@@ -57,7 +58,7 @@ export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture): Impostor {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <color_fragment>',
-        'float bk = step(1.5, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb * 2.1 * vColor.rgb * .5, vec3(.35, .24, .17), bk); diffuseColor.a = mix(diffuseColor.a, 1., bk);',
+        'float bk = step(1.5, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb * 2.1 * vColor.rgb * .5, vec3(.35, .24, .17) * (vColor.r - 1.5) * 2., bk); diffuseColor.a = mix(diffuseColor.a, 1., bk);',
       )
       /* stored as is: linear, no tone curve */
       .replace('#include <tonemapping_fragment>', '')
@@ -82,7 +83,7 @@ export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture): Impostor {
     r.setClearColor(clear, 0);
     r.clear();
     for (let row = 0; row < ROWS; row++) {
-      const m = new Mesh(cards(kind, true, 3 + row * 4), mat);
+      const m = new Mesh(cards(kind, true, style, 3 + row * 4), mat);
       m.scale.set(lean, 1, lean);
       m.position.y = -0.5;
       const box = new Scene();

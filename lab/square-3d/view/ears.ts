@@ -15,7 +15,7 @@ export class Ears {
     ground: Mesh,
     built: Object3D,
     private forest: Forest,
-    private height: (x: number, z: number) => number,
+    height: (x: number, z: number) => number,
   ) {
     const N = 512,
       c = document.createElement('canvas'),

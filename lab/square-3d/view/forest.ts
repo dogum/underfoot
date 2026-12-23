@@ -17,10 +17,11 @@ import {
   Sphere,
   Vector3,
 } from 'three';
-import type { BufferGeometry as Geo, Camera, Material, WebGLRenderer } from 'three';
+import type { BufferGeometry as Geo, Camera, Material, Texture, WebGLRenderer } from 'three';
 import { treeShape } from '../src/shapes';
 import type { Kind } from '../src/shapes';
-import { cards, leafMaterial, spray } from './foliage';
+import { cards, STYLES } from './crowns';
+import { leafMaterial, spray } from './foliage';
 import { impostor } from './impostor';
 
 const CELL = 90,
@@ -59,66 +60,106 @@ export class Forest extends Group {
     super();
     for (const src of source) {
       const kind = src.name as Kind,
-        n = src.count,
         a = src.instanceMatrix.array as Float32Array,
         c = src.instanceColor!.array as Float32Array,
-        bins = new Map<string, number[]>();
-      for (let i = 0; i < n; i++) {
-        const k = Math.floor(a[i * 16 + 12] / CELL) + ',' + Math.floor(a[i * 16 + 14] / CELL),
-          b = bins.get(k);
-        if (b) b.push(i);
-        else bins.set(k, [i]);
+        by: number[][] = Array.from({ length: STYLES[kind] }, () => []),
+        paint = spray(kind),
+        near = leafMaterial(paint, kind);
+      for (let i = 0; i < src.count; i++) {
+        /* young conifers are full to the ground; what older ones look like is drawn by lot, the same lot every time */
+        const q = Math.abs(Math.sin(a[i * 16 + 12] * 12.9898 + a[i * 16 + 14] * 78.233) * 43758.5453) % 1,
+          old = a[i * 16 + 5] > 13;
+        by[kind === 'broadleaf' ? (q < 0.55 ? 0 : 1) : !old || q < 0.36 ? 0 : q < 0.78 ? 1 : 2].push(i);
       }
-      const m = new Float32Array(n * 16),
-        tint = new Float32Array(n * 3),
-        cells: Cell[] = [];
-      let at = 0;
-      for (const b of bins.values()) {
-        const from = at,
-          lo = new Vector3(1e9, 1e9, 1e9),
-          hi = new Vector3(-1e9, -1e9, -1e9);
-        for (const i of b) {
-          m.set(a.subarray(i * 16, i * 16 + 16), at * 16);
-          tint.set(c.subarray(i * 3, i * 3 + 3), at * 3);
-          const p = new Vector3(a[i * 16 + 12], a[i * 16 + 13], a[i * 16 + 14]);
-          lo.min(p);
-          p.y += a[i * 16 + 5];
-          hi.max(p);
-          at++;
-        }
-        const mid = lo.clone().add(hi).multiplyScalar(0.5);
-        cells.push({ from, n: b.length, ball: new Sphere(mid, mid.distanceTo(hi) + 6) });
-      }
-      const make = (shape: Geo, look: Material, room: number) => {
-        const g = new InstancedMesh(shape, look, Math.max(1, room));
-        g.instanceMatrix.setUsage(DynamicDrawUsage);
-        g.instanceColor = new InstancedBufferAttribute(new Float32Array(Math.max(1, room) * 3), 3).setUsage(
-          DynamicDrawUsage,
-        );
-        g.frustumCulled = false;
-        g.receiveShadow = true;
-        g.count = 0;
-        this.add(g);
-        return g;
-      };
-      const paint = spray(kind),
-        near = leafMaterial(paint),
-        far = impostor(r, kind, paint),
-        lod = [
-          make(cards(kind, true), near, Math.min(n, ROOM[0])),
-          make(cards(kind, false), near, Math.min(n, ROOM[1])),
-          make(far.geometry, far.material, n),
-        ];
-      /* shadows come from the simple shapes, whatever the eye sees */
-      const caster = new InstancedMesh(geometry(kind, 2), new MeshStandardMaterial({ side: DoubleSide }), n);
-      caster.frustumCulled = false;
-      caster.castShadow = true;
-      caster.count = 0;
-      const st: Stock = { kind, n, m, tint, cells, lod, caster };
-      caster.onBeforeRender = () => void (caster.count = 0);
-      this.add(caster);
-      this.stock.push(st);
+      by.forEach((ids, style) => ids.length && this.plant(r, kind, style, ids, a, c, paint, near));
     }
+  }
+  private plant(
+    r: WebGLRenderer,
+    kind: Kind,
+    style: number,
+    ids: number[],
+    a: Float32Array,
+    c: Float32Array,
+    paint: Texture,
+    near: Material,
+  ) {
+    const n = ids.length,
+      bins = new Map<string, number[]>();
+    for (const i of ids) {
+      const k = Math.floor(a[i * 16 + 12] / CELL) + ',' + Math.floor(a[i * 16 + 14] / CELL),
+        b = bins.get(k);
+      if (b) b.push(i);
+      else bins.set(k, [i]);
+    }
+    const m = new Float32Array(n * 16),
+      tint = new Float32Array(n * 3),
+      cells: Cell[] = [];
+    let at = 0;
+    for (const b of bins.values()) {
+      const from = at,
+        lo = new Vector3(1e9, 1e9, 1e9),
+        hi = new Vector3(-1e9, -1e9, -1e9);
+      for (const i of b) {
+        m.set(a.subarray(i * 16, i * 16 + 16), at * 16);
+        /* a photo of trees in shade is lit by blue sky: leaves are never bluer or less red than this */
+        const g = c[i * 3 + 1];
+        tint.set([Math.max(c[i * 3], g * 0.76), g, Math.min(c[i * 3 + 2], g * 0.46)], at * 3);
+        /* wider than this for its height is several trees read as one, and it stretches the leaves */
+        const w = Math.hypot(a[i * 16], a[i * 16 + 2]),
+          most = a[i * 16 + 5] * (kind === 'broadleaf' ? 0.55 : 0.3);
+        if (w > most) for (const q of [0, 1, 2, 8, 9, 10]) m[at * 16 + q] *= most / w;
+        const p = new Vector3(a[i * 16 + 12], a[i * 16 + 13], a[i * 16 + 14]);
+        lo.min(p);
+        p.y += a[i * 16 + 5];
+        hi.max(p);
+        at++;
+      }
+      const mid = lo.clone().add(hi).multiplyScalar(0.5);
+      cells.push({ from, n: b.length, ball: new Sphere(mid, mid.distanceTo(hi) + 6) });
+    }
+    const make = (shape: Geo, look: Material, room: number) => {
+      const g = new InstancedMesh(shape, look, Math.max(1, room));
+      g.instanceMatrix.setUsage(DynamicDrawUsage);
+      g.instanceColor = new InstancedBufferAttribute(new Float32Array(Math.max(1, room) * 3), 3).setUsage(
+        DynamicDrawUsage,
+      );
+      g.frustumCulled = false;
+      g.receiveShadow = true;
+      g.count = 0;
+      this.add(g);
+      return g;
+    };
+    const far = impostor(r, kind, paint, style),
+      lod = [
+        make(cards(kind, true, style), near, Math.min(n, ROOM[0])),
+        make(cards(kind, false, style), near, Math.min(n, ROOM[1])),
+        make(far.geometry, far.material, n),
+      ];
+    /* shadows come from the simple shapes, whatever the eye sees */
+    const caster = new InstancedMesh(geometry(kind, 2), new MeshStandardMaterial({ side: DoubleSide }), n);
+    caster.frustumCulled = false;
+    caster.castShadow = true;
+    caster.count = 0;
+    const st: Stock = { kind, n, m, tint, cells, lod, caster };
+    caster.onBeforeRender = () => void (caster.count = 0);
+    this.add(caster);
+    this.stock.push(st);
+  }
+  /** how much sky the crowns hide, 0 to 255, on an n × n picture of the square */
+  shade(size: number, n: number): Uint8Array {
+    const o = new Float32Array(n * n),
+      k = n / size;
+    for (const s of this.stock)
+      for (let i = 0; i < s.n; i++) {
+        const r = (Math.hypot(s.m[i * 16], s.m[i * 16 + 2]) * 1.35 + 0.8) * k,
+          x = (s.m[i * 16 + 12] / size + 0.5) * n - 0.5,
+          y = (s.m[i * 16 + 14] / size + 0.5) * n - 0.5;
+        for (let q = Math.max(0, Math.ceil(y - r)); q <= Math.min(n - 1, y + r); q++)
+          for (let p = Math.max(0, Math.ceil(x - r)); p <= Math.min(n - 1, x + r); p++)
+            o[q * n + p] += Math.max(0, 1 - ((p - x) ** 2 + (q - y) ** 2) / (r * r));
+      }
+    return Uint8Array.from(o, v => 255 * (1 - Math.exp(-1.5 * v)));
   }
   /** how many trees of each kind stand within r metres */
   around(x: number, z: number, r: number): Record<Kind, number> {
