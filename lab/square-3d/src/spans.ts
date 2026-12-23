@@ -5,6 +5,7 @@
  * Pure.
  */
 import type { Road } from './features';
+import { under } from './leaves';
 
 export interface Span extends Road {
   /** height of the deck at each point of the line, and how far it reaches left and right of it */
@@ -88,12 +89,15 @@ function way(l: number[], i: number): [number, number] {
   return [dx / m, dy / m];
 }
 
+/** steeper than this and it isn't the deck that was measured */
+const SHEER = 0.3;
 /** null where the survey shows no deck: it gets drawn bank to bank instead */
-export function deck(r: Road, hard: Height, ground: Height): Span | null {
+export function deck(r: Road, hard: Height, ground: Height, green: Height = () => 0): Span | null {
   const l = r.line,
     n = l.length / 2,
-    raw: number[] = [];
-  let seen = 0;
+    bank = Array.from({ length: n }, (_, i) => ground(l[i * 2], l[i * 2 + 1]));
+  let raw: number[] = [],
+    seen = 0;
   for (let i = 0; i < n; i++) {
     const [dx, dy] = way(l, i),
       v: number[] = [];
@@ -110,11 +114,18 @@ export function deck(r: Road, hard: Height, ground: Height): Span | null {
   if (seen < n * 0.5 || seen < 2) return null;
   let last = raw.find(h => h === h)!;
   for (let i = 0; i < n; i++) raw[i] === raw[i] ? (last = raw[i]) : (raw[i] = last);
-  const z = calm(raw, 9, 4).map((h, i) => Math.max(h, ground(l[i * 2], l[i * 2 + 1]))),
+  const steep = (v: number[]) => v.some((h, i) => i && Math.abs(h - v[i - 1]) > SHEER * STEP);
+  if (steep(calm(raw, 9, 4))) {
+    raw = under(raw, r.cls === 'path', STEP) ?? raw;
+    /* still up in the leaves at both ends: the deck was never seen */
+    const leaves = bank.filter((_, i) => green(l[i * 2], l[i * 2 + 1]) > 0.05).length;
+    if (Math.min(raw[0] - bank[0], raw[n - 1] - bank[n - 1]) > 3 && leaves > n * 0.3) return null;
+  }
+  const z = calm(raw, 9, 4).map((h, i) => Math.max(h, bank[i])),
     /* a boardwalk is as low as the meadow beside it, so its edges can't be measured: the map's width has to do */
     low =
       pick(
-        z.map((h, i) => h - ground(l[i * 2], l[i * 2 + 1])),
+        z.map((h, i) => h - bank[i]),
         0.75,
       ) < 1.6,
     side = (sign: number) =>

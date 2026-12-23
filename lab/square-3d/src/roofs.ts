@@ -98,29 +98,6 @@ function roughness(z: Float32Array, nx: number, g: number): number {
   return of ? bad / of : 0;
 }
 
-/**
- * Whether what was measured is the trees over a building and not its roof:
- * ragged, and green in the photo on it and close round it. City roofs are
- * ragged with machinery, but they aren't green.
- */
-export function overgrown(p: Plan, green: (x: number, y: number) => number): boolean {
-  let n = 0,
-    of = 0;
-  for (let u = -1; u <= 1.01; u += 0.2)
-    for (let v = -1; v <= 1.01; v += 0.2) {
-      const a = u * (p.o.l + 5),
-        b = v * (p.o.w + 5);
-      if (green(p.o.cx + a * p.o.ux - b * p.o.uy, p.o.cy + a * p.o.uy + b * p.o.ux) > 0.05) n++;
-      of++;
-    }
-  return (
-    (p.ragged > 0.5 && n > of * 0.25) ||
-    (p.ragged > 0.35 && n > of * 0.6) ||
-    /* one crown can cover a hut smoothly, but houses in a wood aren't towers */
-    (p.peak > Math.max(12, 1.2 * Math.sqrt(area(p.ring))) && n > of * 0.6)
-  );
-}
-
 /** `hard` gives the elevation the laser found, NaN for nothing; null when it says too little to go by */
 export function survey(ring: number[], hard: (x: number, y: number) => number, ground: number): Plan | null {
   const o = box(ring),

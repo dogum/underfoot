@@ -1,8 +1,10 @@
 /** What stands in the square and isn't a building: old piers in rivers, and trees. */
 import { describe, expect, it } from 'vitest';
 import { grove, growth } from '../src/grove';
-import { overgrown, survey } from '../src/roofs';
+import { lop, overgrown, under } from '../src/leaves';
+import { survey } from '../src/roofs';
 import { ruins } from '../src/ruins';
+import { deck } from '../src/spans';
 
 describe('old piers in a river', () => {
   /* a river 100 m wide running east; a stone block, a tree on a bar, and a pier of a bridge that still stands */
@@ -126,6 +128,58 @@ describe('a cabin under pines', () => {
   });
   it('and a city roof full of machinery is still a roof', () => {
     expect(overgrown(survey(ring, pines, 100)!, () => -0.1)).toBe(false);
+  });
+});
+
+describe('branches over a roof', () => {
+  const ring = [-15, -8, 15, -8, 15, 8, -15, 8],
+    house = (x: number, y: number) => (x > 11 && y > 3 ? 119 : 107 - Math.abs(y) * 0.4),
+    highest = (green: () => number) => {
+      const p = survey(ring, house, 100)!,
+        gone = lop(p, green, 100);
+      let top = 0;
+      p.on.forEach((k, i) => {
+        if (k < 0) return;
+        const [a, b, c] = p.planes[k],
+          x = -p.o.l + ((i % p.nx) + 0.5) * p.gx,
+          y = -p.o.w + (((i / p.nx) | 0) + 0.5) * p.gy;
+        top = Math.max(top, a * x + b * y + c);
+      });
+      return { gone, top, holes: p.on.filter(k => k === -1).length };
+    };
+  it('come off, and the roof closes under them', () => {
+    const r = highest(() => 0.4);
+    expect(r.gone).toBeGreaterThan(0);
+    expect(r.top).toBeLessThan(108);
+    expect(r.holes).toBe(0);
+  });
+  it('and a chimney or a stair tower stays', () => {
+    const r = highest(() => -0.1);
+    expect(r.gone).toBe(0);
+    expect(r.top).toBeGreaterThan(118);
+  });
+});
+
+describe('a footbridge under trees', () => {
+  const line = Array.from({ length: 13 }, (_, i) => [i * 3 - 18, 0]).flat(),
+    walk = { line, cls: 'path', width: 2, bridge: true } as never,
+    bank = () => 100;
+  it('stays down where part of it was seen', () => {
+    const s = deck(
+      walk,
+      x => (x > 6 ? 125 : 101),
+      bank,
+      () => 0.4,
+    )!;
+    expect(Math.max(...s.z)).toBeLessThan(102);
+  });
+  it('is drawn bank to bank where none of it was', () => {
+    const crowns = (x: number) => 125 + 9 * Math.sin(x * 1.3);
+    expect(deck(walk, crowns, bank, () => 0.4)).toBeNull();
+  });
+  it('and one that climbs as a ramp does is left alone', () => {
+    const ramp = line.filter((_, i) => i % 2 === 0).map(x => 100 + (x + 18) * 0.15);
+    expect(under(ramp, true, 3)).toBeNull();
   });
 });
 

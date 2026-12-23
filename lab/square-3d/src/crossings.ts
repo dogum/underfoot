@@ -25,7 +25,7 @@ export function crossings(
     spans: Span[] = [],
     guessed: Road[] = [];
   for (const r of all) {
-    const s = hard && r.line.length >= 6 ? found(r, hard, up) : null;
+    const s = hard && r.line.length >= 6 ? found(r, hard, up, (x, y) => look.green(x, y, 0.8)) : null;
     if (s) spans.push(s);
     else guessed.push(r);
   }

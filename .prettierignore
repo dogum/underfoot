@@ -7,6 +7,8 @@ calib
 local
 tests/e2e/.netcache
 tests/e2e/out
+lab/square-3d/.cache
+lab/square-3d/out
 *.html
 *.md
 CLAUDE.md
