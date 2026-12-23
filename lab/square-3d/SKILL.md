@@ -25,7 +25,8 @@ Everything lives in `lab/square-3d/` of the underfoot repo (branch `experiment/s
    - `lidar: ...`: which surveys were read, and how many buildings have their real shape. With no such line every roof is a guess from the outline.
    - `no NAIP photo covers the whole square`: outside the lower 48, or on the coast. Move or shrink the square.
 6. **Look at it before saying it worked.** Start `node lab/square-3d/serve.mjs` and run `node lab/square-3d/shots.mjs <name> <folder>`, then open the pictures. Check for black patches, trees in water, and buildings floating or buried.
-7. **Hand over** the pictures and the file, with the counts from the `.json` and the limits below that apply.
+7. **For someone on a phone**, who can't open the page: `node lab/square-3d/film.mjs <name> out.mp4 "<stops>"` makes a video with sound. The header of the file explains the stops. Draft it at `SIZE=640x360` first and check that the camera never goes through a hill or a building.
+8. **Hand over** the pictures and the file, with the counts from the `.json` and the limits below that apply.
 
 To let a person choose the square themselves, start `serve.mjs` and give them http://127.0.0.1:8790.
 

@@ -5,7 +5,8 @@ import type { Frame, Grid } from './frame';
 import type { Glb } from './glb';
 import { addGround, lift } from './land';
 import { crop, surface, tone } from './pictures';
-import { farPhoto, ground, photo } from './sources';
+import { farPhoto } from './horizon';
+import { ground, photo } from './sources';
 import type { Photo } from './sources';
 import { errors, fit, normals } from './terrain';
 
@@ -31,14 +32,14 @@ export async function country(f: Frame, say: (s: string) => void): Promise<Ring[
       try {
         const [g, p, wet] = await Promise.all([
           ground(f, r.half, r.n),
-          /* near country from the same choice of flights as the square; the far country from USGS's mosaic */
+          /* near country from the same choice of flights as the square; the far country from USGS's tiles */
           r.half <= 6000
             ? photo(
                 frame(f.lat, f.lon, r.half * 2),
                 r.px,
                 s => say(s.replace('photo:', `out to ${km}:`)),
                 1.35,
-              ).catch(e => (say(`out to ${km}: ${(e as Error).message}, using USGS's mosaic`), wide()))
+              ).catch(e => (say(`out to ${km}: ${(e as Error).message}, using USGS's own imagery`), wide()))
             : wide(),
           r.half <= f.size * 2
             ? waters(frame(f.lat, f.lon, r.half * 2))

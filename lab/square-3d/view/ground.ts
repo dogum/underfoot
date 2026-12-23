@@ -6,6 +6,8 @@ import { withAir } from './air';
 export const GROUND = {
   uPhotoSun: { value: new Vector3(0, 1, 0) },
   uPhoto: { value: 1 },
+  /** the share of the square's trees that drop their leaves */
+  uLeafy: { value: 0 },
   uShade: { value: new DataTexture(new Uint8Array(4), 1, 1) as Texture },
 };
 
@@ -37,7 +39,7 @@ export function groundMaterial(
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <clipping_planes_pars_fragment>',
-          '#include <clipping_planes_pars_fragment>\nuniform vec3 uPhotoSun; uniform float uPhoto; uniform sampler2D uShade;',
+          '#include <clipping_planes_pars_fragment>\nuniform vec3 uPhotoSun; uniform float uPhoto; uniform sampler2D uShade; uniform float uLeafy;',
         )
         .replace(
           '#include <map_fragment>',
@@ -49,6 +51,13 @@ export function groundMaterial(
           vec3 broad = textureLod(map, vMapUv, ${{ core: '4.5', belt: '3.8', far: '3.' }[kind]}).rgb;
           float bl = dot(broad, vec3(.3, .59, .11));
           pic = mix(pic, mix(vec3(bl), broad, .6) * vec3(1.04, 1., .95) + .035, steep * .88);
+          ${
+            core && wets
+              ? `/* and behind trees even the broad colour is the trees': what stands that steep is rock */
+          float hid = smoothstep(.12, .4, texture2D(roughnessMap, vRoughnessMapUv).b);
+          pic = mix(pic, (bl * .5 + .09) * vec3(1.08, 1., .9), steep * hid * .9);`
+              : ''
+          }
           float dist = length(vW - cameraPosition);
           /* the photo was lit by the sun of its own morning: divide that out, so any hour can light it again */
           float lit = .42 + .78 * max(dot(wn, uPhotoSun), 0.);
@@ -68,7 +77,7 @@ export function groundMaterial(
           ${
             core
               ? `/* near the eye, ground under trees is what falls from them, and no shadow in the photo is a black hole */
-          float wood = texture2D(uShade, vMapUv).r, by = exp(-dist / 150.) * (1. - steep);
+          float below = 0., wood = texture2D(uShade, vMapUv).r, by = exp(-dist / 150.) * (1. - steep);
           alb *= mix(1., clamp(.034 / max(dot(alb, vec3(.3, .59, .11)), .003), 1., 4.), by * .85);
           vec3 duff = mix(vec3(.05, .034, .021), vec3(.11, .076, .045), fbm(vW.xz * 1.1)) * (.62 + .76 * vn(vW.xz * 13.));
           /* fallen needles: short strokes, each small patch lying its own way */
@@ -76,13 +85,36 @@ export function groundMaterial(
           float way = h12(floor(pz)) * 6.283, near_ = exp(-dist / 7.);
           float straw = vn(mat2(cos(way), sin(way), -sin(way), cos(way)) * vW.xz * vec2(70., 9.));
           duff *= mix(1., .55 + .9 * smoothstep(.25, .85, straw), near_);
-          alb = mix(alb, duff, by * smoothstep(.5, .88, wood + (fbm(vW.xz * .35) - .5) * .4) * .88);
+          alb = mix(alb, duff, by * smoothstep(.5, .88, wood + (fbm(vW.xz * .35) - .5) * .4) * .88${wets ? ' * smoothstep(.45, .8, texture2D(roughnessMap, vRoughnessMapUv).b)' : ''});
           ${
             wets
               ? `/* where the photo shows treetops, what's below them has to be made up: old leaves, moss and low green */
-          float below = smoothstep(.25, .7, texture2D(roughnessMap, vRoughnessMapUv).b + (vn(vW.xz * .8) - .5) * .3) * (1. - steep);
+          float cover = texture2D(roughnessMap, vRoughnessMapUv).b, thick = smoothstep(.55, .9, cover + (fbm(vW.xz * .3) - .5) * .2);
+          below = smoothstep(.12, .4, cover + (vn(vW.xz * .8) - .5) * .16) * (1. - steep);
           vec3 moss = mix(vec3(.032, .044, .018), vec3(.06, .075, .03), vn(vW.xz * 3.7));
-          alb = mix(alb, mix(duff * vec3(.86, .95, .95), moss, .25 + .65 * smoothstep(.3, .62, fbm(vW.xz * .16 + 31.))), below * .94);`
+          float green = .2 + .55 * smoothstep(.34, .66, fbm(vW.xz * .16 + 31.));
+          vec3 floor_ = duff;
+          float litter = uLeafy * exp(-dist / 16.);
+          if (litter > .03) {
+            /* last year's leaves, each its own brown, the later ones lying over the earlier */
+            vec3 fallen = duff * .7;
+            for (int k = 0; k < 2; k++) {
+              vec2 q = vW.xz * (k == 0 ? 9. : 7.) + float(k) * 17.3, cell = floor(q);
+              for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+                vec2 o = cell + vec2(a, b), at_ = vec2(h12(o + 3.1), h12(o + 8.7)), e = q - o - at_;
+                float turn = h12(o + 5.5) * 6.283, hue = h12(o + 1.7);
+                e = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * e;
+                float inside = 1. - smoothstep(.75, 1., length(e * vec2(1.5, 2.5 + 1.4 * abs(e.x))));
+                vec3 leaf = mix(vec3(.075, .044, .022), hue > .8 ? vec3(.22, .15, .075) : vec3(.14, .085, .045), hue) * (.75 + .5 * smoothstep(0., .1, abs(e.y)));
+                fallen = mix(fallen, leaf, inside * step(.25, h12(o + 2.2)));
+              }
+            }
+            floor_ = mix(floor_, fallen, min(1., litter * 1.5));
+            green *= 1. - .55 * litter;
+          }
+          /* a tree on its own stands on whatever grows round it */
+          vec3 lawn = mix(vec3(.05, .072, .026), vec3(.088, .105, .045), vn(vW.xz * 2.3) * .6 + fbm(vW.xz * .4) * .4);
+          alb = mix(alb, mix(lawn, mix(floor_ * vec3(.92, .95, .92), moss, green), thick), below * .94);`
               : ''
           }`
               : ''
@@ -133,12 +165,21 @@ export function groundMaterial(
         .replace(
           '#include <lights_fragment_maps>',
           `#include <lights_fragment_maps>
-${core ? '#if defined(RE_IndirectDiffuse)\n          irradiance *= 1. - .5 * wood * exp(-dist / 400.);\n#endif' : ''}
+${core ? '#if defined(RE_IndirectDiffuse)\n          irradiance *= 1. - .32 * wood * exp(-dist / 400.);\n#endif' : ''}
 ${wets ? '#if defined(RE_IndirectSpecular)\n          radiance *= mix(1., 1.15, wet);\n#endif' : ''}`,
         )
         .replace(
           '#include <lights_physical_fragment>',
           `#include <lights_physical_fragment>\n${wets ? 'if (wet < .5) ' : ''}{ material.specularColor *= .35; material.specularColorBlended *= .35; material.specularF90 = .12; }`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          core
+            ? `/* sun that finds its way down between the leaves: more of it the higher the sun */
+          float gap = vn(vW.xz * .55 + vec2(sin(uTime * .5) * .05, 0.)) * .55 + vn(vW.xz * 1.9 + vec2(sin(uTime * .9) * .12, cos(uTime * .7) * .1)) * .45;
+          outgoingLight += diffuseColor.rgb * uSunCol * smoothstep(.6, .78, gap) * wood * max(0., uSun.y) * exp(-dist / 120.) * .5;
+          #include <opaque_fragment>`
+            : '#include <opaque_fragment>',
         )
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);');
     },

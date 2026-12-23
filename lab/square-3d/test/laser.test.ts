@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { chain } from '../src/features';
 import type { Road } from '../src/features';
 import { frame } from '../src/frame';
+import { shaded } from '../src/grove';
 import { at, blank, choose, drop, flown, mend, patch, settle } from '../src/lidar';
 import { clear, lift, offshore, shadeMap } from '../src/relight';
-import { survey } from '../src/roofs';
+import { pieces } from '../src/outline';
+import { area, survey } from '../src/roofs';
 import { shell } from '../src/shell';
 import { deck, join, ribs, shapeOf, unkink } from '../src/spans';
 import { course, drops, water } from '../src/streams';
@@ -256,5 +258,90 @@ describe('what the photo caught', () => {
     clear(rgb, P, wet, n, 800);
     expect(rgb[(200 * P + 200) * 3]).toBeLessThan(90);
     expect(rgb[(200 * P + 40) * 3]).toBe(230);
+  });
+});
+
+describe('the forest floor', () => {
+  it('has no pinholes under a wood, and stops where the wood does', () => {
+    const n = 256,
+      size = 256,
+      /* a wood on the west half, crowns 5 m apart with 2 m gaps */
+      tall = {
+        w: n,
+        h: n,
+        d: 1,
+        x0: -127.5,
+        y0: 127.5,
+        v: Float32Array.from({ length: n * n }, (_, i) => {
+          const c = i % n,
+            r = (i / n) | 0;
+          return c < 128 && c % 5 < 3 && r % 5 < 3 ? 18 : 0;
+        }),
+      },
+      o = shaded(tall, n, size);
+    let holes = 0,
+      stray = 0;
+    for (let r = 20; r < 236; r++)
+      for (let c = 0; c < n; c++) {
+        /* the ground is drawn as floor from about 100 up, and 128 is certain */
+        if (c > 12 && c < 118 && o[r * n + c] < 100) holes++;
+        if (c > 140 && o[r * n + c]) stray++;
+      }
+    expect(holes).toBe(0);
+    expect(stray).toBe(0);
+  });
+  it('is not under one tree in a yard', () => {
+    const n = 128,
+      tall = { w: n, h: n, d: 1, x0: -63.5, y0: 63.5, v: new Float32Array(n * n) };
+    for (let r = 60; r < 67; r++) for (let c = 60; c < 67; c++) tall.v[r * n + c] = 12;
+    const o = shaded(tall, n, n);
+    /* hidden, yes, but nothing over 128, which is what asks for fallen leaves */
+    expect(o[63 * n + 63]).toBe(128);
+    expect(Math.max(...o)).toBe(128);
+  });
+});
+
+describe('roof outlines', () => {
+  const size = (r: [number, number][][]) => r.reduce((m, q, i) => m + (i ? -1 : 1) * area(q.flat()), 0);
+  it('meet along one straight ridge', () => {
+    const p = survey(box(16, 10), (_, y) => 109 - Math.abs(y) * 0.7, 100)!,
+      c = pieces(p)!,
+      ridge = c.borders.filter(b => b.left >= 0 && b.right >= 0);
+    expect(c.faces).toHaveLength(2);
+    expect(ridge).toHaveLength(1);
+    expect(Math.hypot(ridge[0].a[0] - ridge[0].b[0], ridge[0].a[1] - ridge[0].b[1])).toBeCloseTo(16, 1);
+    for (const e of [ridge[0].a, ridge[0].b]) expect(Math.abs(e[1])).toBeLessThan(0.05);
+    /* two slopes that meet need no wall between them */
+    expect(shell(p, 100).walls.filter(w => !w.out)).toHaveLength(0);
+  });
+  it('keep a step that crosses the building at an angle straight', () => {
+    const p = survey(box(60, 40), (x, y) => (x + y > 0 ? 160 : 130), 100)!,
+      s = shell(p, 100),
+      inner = s.walls.filter(w => !w.out);
+    expect(s.traced).toBe(true);
+    expect(inner.length).toBeLessThanOrEqual(3);
+    const long = inner.reduce((m, w) => m + Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]), 0);
+    expect(long).toBeGreaterThan(54);
+    expect(long).toBeLessThan(60);
+  });
+  it('leave a hole in the roof where a penthouse stands on it, and cover everything once', () => {
+    const p = survey(box(50, 30), (x, y) => (Math.abs(x) < 8 && Math.abs(y) < 5 ? 150 : 140), 100)!,
+      c = pieces(p)!,
+      main = c.faces.find(f => f.rings.length === 2)!;
+    expect(c.faces).toHaveLength(2);
+    expect(size(main.rings)).toBeCloseTo(50 * 30 - 16 * 10, -1.5);
+    expect(c.faces.reduce((m, f) => m + size(f.rings), 0)).toBeCloseTo(1500, 0);
+  });
+  it('follow the footprint of an L with an open yard', () => {
+    const ring = [-30, -20, 30, -20, 30, 0, 0, 0, 0, 20, -30, 20],
+      p = survey(ring, (x, y) => (x > -20 && x < -8 && y > -8 && y < 8 ? 100.2 : 118), 100)!,
+      s = shell(p, 100);
+    expect(s.traced).toBe(true);
+    const roof = s.tops.reduce((m, t) => {
+      const [a, b, c] = [0, 1, 2].map(i => [t[i * 3], t[i * 3 + 1]]);
+      return m + Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+    }, 0);
+    expect(roof).toBeGreaterThan(1800 - 192 - 60);
+    expect(roof).toBeLessThan(1800 - 192 + 60);
   });
 });

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fill } from '../src/features';
 import { seam } from '../src/land';
 import { lane, trim } from '../src/net';
+import { zoomFor } from '../src/horizon';
 import { building, soup } from '../src/solids';
 import { flights, inLeaf } from '../src/sources';
 import { species } from '../src/species';
@@ -335,6 +336,18 @@ describe('what there is to hear', () => {
     expect(b[0].d).toBeCloseTo(8, 0);
     expect(b.length).toBe(3);
     expect(Math.sign(b[1].x)).toBe(-Math.sign(b[2].x));
+  });
+});
+
+describe('the horizon photo', () => {
+  it('is read at a zoom fine enough and no finer than it needs', () => {
+    for (const d of [3, 7.8, 12.5, 26]) {
+      const k = Math.cos((40 * Math.PI) / 180),
+        z = zoomFor(d, k),
+        metres = (2 * Math.PI * 6378137 * k) / 256 / 2 ** z;
+      expect(metres).toBeLessThan(d * 1.3);
+      expect(metres).toBeGreaterThan(d * 0.6);
+    }
   });
 });
 

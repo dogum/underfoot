@@ -1,4 +1,6 @@
 /** A building's plan (see roofs.ts) as flat pieces of roof and the walls between them. Pure. */
+import { ShapeUtils, Vector2 } from 'three';
+import { pieces } from './outline';
 import { area, holds, OPEN, OUT } from './roofs';
 import type { Plan } from './roofs';
 
@@ -37,10 +39,62 @@ export interface Shell {
     lo: [number, number];
     hi: [number, number];
     out: boolean;
+    /** metres along its side of the building where it starts */
+    along?: number;
   }[];
+  /** false when the outline had to be built cell by cell */
+  traced?: boolean;
 }
 /** a plan as flat pieces; `base` is where the outside walls start */
 export function shell(s: Plan, base: number): Shell {
+  const { o, planes } = s,
+    cut = pieces(s);
+  if (!cut) return blocky(s, base);
+  const W = (p: number, q: number): [number, number] => [
+      o.cx + p * o.ux - q * o.uy,
+      o.cy + p * o.uy + q * o.ux,
+    ],
+    z = (k: number, p: number, q: number) =>
+      k < 0 ? base : planes[k][0] * p + planes[k][1] * q + planes[k][2],
+    out: Shell = { tops: [], walls: [], traced: true };
+  for (const f of cut.faces) {
+    if (f.label < 0) continue;
+    const [ring, ...holes] = f.rings.map(r => r.map(p => new Vector2(p[0], p[1]))),
+      all = [ring, ...holes].flat();
+    for (const t of ShapeUtils.triangulateShape(ring, holes))
+      out.tops.push(t.flatMap(i => [...W(all[i].x, all[i].y), z(f.label, all[i].x, all[i].y)]));
+  }
+  for (const e of cut.borders) {
+    const wall = (a: [number, number], b: [number, number], along: number) => {
+      const [A, B] = [e.left, e.right].map(k => [z(k, ...a), z(k, ...b)]);
+      if (e.right !== OUT && Math.max(Math.abs(A[0] - B[0]), Math.abs(A[1] - B[1])) < 0.12) return;
+      out.walls.push({
+        a: W(...a),
+        b: W(...b),
+        lo: [Math.min(A[0], B[0]), Math.min(A[1], B[1])],
+        hi: [Math.max(A[0], B[0]), Math.max(A[1], B[1])],
+        out: e.right === OUT,
+        along,
+      });
+    };
+    if (e.right === OUT) {
+      if (e.left >= 0) wall(e.a, e.b, e.along);
+      continue;
+    }
+    /* where one slope passes through the other the wall ends and starts again on the other side */
+    const d0 = z(e.left, ...e.a) - z(e.right, ...e.a),
+      d1 = z(e.left, ...e.b) - z(e.right, ...e.b);
+    if (d0 * d1 < 0 && Math.min(Math.abs(d0), Math.abs(d1)) > 0.05) {
+      const t = d0 / (d0 - d1),
+        m: [number, number] = [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t];
+      wall(e.a, m, 0);
+      wall(m, e.b, 0);
+    } else wall(e.a, e.b, 0);
+  }
+  return out;
+}
+/** the same from the cells themselves, for the few outlines that can't be traced */
+function blocky(s: Plan, base: number): Shell {
   const { o, nx, ny, gx, gy, planes, ring } = s,
     N = nx * ny,
     W = (p: number, q: number): [number, number] => [o.cx + p * o.ux - q * o.uy, o.cy + p * o.uy + q * o.ux],

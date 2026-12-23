@@ -126,6 +126,26 @@ export const THROUGH = `float through = pow(max(dot(normalize(vW - cameraPositio
   outgoingLight += diffuseColor.rgb * uSunCol * through * .24;
   #include <opaque_fragment>`;
 
+/** furrowed bark: ridges run up the stem, wander, split and join; a conifer's breaks into plates */
+const bark = (kind: Kind) => `if (bark_ > .5) {
+  float y_ = vRound.z, w_ = vRound.w * 40.;
+  vec2 ring = normalize(vRound.xy + 1e-4), drift = vec2(vn(vec2(y_ * .8, w_)), vn(vec2(y_ * .8, w_ + 9.))) * 1.5;
+  /* two sets of ridges leaning opposite ways weave into long diamonds */
+  float t_ = y_ * ${kind === 'conifer' ? '.16' : '.3'}, c_ = cos(t_), s_ = sin(t_);
+  float ridge = max(vn(mat2(c_, s_, -s_, c_) * ring * ${kind === 'conifer' ? '5.' : '9.'} + drift + w_), vn(mat2(c_, -s_, s_, c_) * ring * ${kind === 'conifer' ? '5.' : '9.'} + drift.yx + w_ + 31.)),
+    fine = vn(ring * 27. + drift * 4. + w_ + vec2(vn(vec2(y_ * 5., w_)), 0.) * 2.),
+    plate = vn(vec2(dot(ring, vec2(5.1, 3.7)) + w_, y_ * ${kind === 'conifer' ? '3.2' : '2.6'})),
+    grit = vn(vec2(dot(ring, vec2(31., 23.)), y_ * 34.));
+  float far_ = smoothstep(18., 70., reach_);
+  cut_ = smoothstep(.34, .72, ridge * .62 + fine * .2 + plate * .2) * (.8 + .4 * grit);
+  float tone_ = mix(cut_, .62, far_);
+  vec3 wood_ = mix(${kind === 'conifer' ? 'vec3(.155, .088, .052), vec3(.13, .098, .072)' : 'vec3(.15, .128, .1), vec3(.118, .108, .096)'}, vRound.w);
+  /* lichen and moss, on the shaded north side and near the foot */
+  float green = smoothstep(.35, .75, vn(vec2(ring.x * 3. + w_, y_ * 1.3)) + .35 * max(0., -ring.y) - .2 * smoothstep(.5, 5., y_)) * .5;
+  wood_ = mix(wood_, vec3(.085, .1, .05), green * (1. - far_ * .5));
+  diffuseColor.rgb = wood_ * vBark * (.26 + .98 * tone_) * (.45 + .55 * smoothstep(-.1, .9, y_));
+}`;
+
 /** cards near the eye */
 export function leafMaterial(tex: Texture, kind: Kind): MeshStandardMaterial {
   const m = new MeshStandardMaterial({
@@ -140,12 +160,19 @@ export function leafMaterial(tex: Texture, kind: Kind): MeshStandardMaterial {
     m,
     s => {
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vBark;')
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float uTime; varying float vBark; varying vec4 vRound;',
+        )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
         vBark = max(0., (color.r - 1.5) * 2.);
+        /* round the stem, height over the foot, and a number of its own */
+        vRound = vec4(normal.xz, position.y, 0.);
         #ifdef USE_INSTANCING
+          vRound.z *= length(instanceMatrix[1].xyz);
+          vRound.w = fract(instanceMatrix[3].x * .137 + instanceMatrix[3].z * .291);
           vec3 at = instanceMatrix[3].xyz;
           float gust = sin(uTime * 1.3 + at.x * .06 + at.z * .045) + .5 * sin(uTime * 2.9 + at.x * .21);
           transformed.xz += gust * .012 * position.y * position.y;
@@ -155,7 +182,7 @@ export function leafMaterial(tex: Texture, kind: Kind): MeshStandardMaterial {
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <clipping_planes_pars_fragment>',
-          '#include <clipping_planes_pars_fragment>\nvarying float vBark;',
+          '#include <clipping_planes_pars_fragment>\nvarying float vBark; varying vec4 vRound; float cut_ = 0.;',
         )
         .replace(
           '#include <map_fragment>',
@@ -176,15 +203,17 @@ export function leafMaterial(tex: Texture, kind: Kind): MeshStandardMaterial {
           diffuseColor.a = mix(leaf_.a * (1. + lod_ * ${kind === 'broadleaf' ? '.13' : '.28'}), 1., bark_);
           diffuseColor.rgb *= mix(leaf_.rgb * 2.1, vec3(1.), bark_);`,
         )
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\nif (bark_ > .5) diffuseColor.rgb = ' +
-            (kind === 'conifer' ? 'vec3(.12, .078, .052)' : 'vec3(.12, .105, .086)') +
-            ' * vBark * (.35 + 1.15 * smoothstep(.2, .75, fbm(vec2((vW.x - vW.z) * 6., vW.y * .8))));',
-        )
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + bark(kind))
         .replace(
           '#include <normal_fragment_begin>',
-          'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;',
+          `vec3 normal = normalize(vNormal);
+          if (bark_ > .5 && reach_ < 40.) {
+            /* the furrows' own slopes, from how the pattern changes across the screen */
+            vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+            float det = dot(px, r1), k_ = .022 * exp(-reach_ / 14.);
+            normal = normalize(abs(det) * normal - sign(det) * (dFdx(cut_) * r1 + dFdy(cut_) * r2) * k_);
+          }
+          vec3 nonPerturbedNormal = normal;`,
         )
         .replace('#include <lights_physical_fragment>', DULL)
         .replace('#include <opaque_fragment>', THROUGH);

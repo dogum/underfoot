@@ -84,6 +84,18 @@ export interface Look {
   /** the photo sees this roof: use it */
   seen: boolean;
 }
+/** a stadium: big, and much of it banked like seats or open to the sky. Its inner walls have no windows */
+function stands(p: Plan) {
+  let seats = 0,
+    all = 0;
+  for (const k of p.on) {
+    if (k < -1) continue;
+    all++;
+    const s = k < 0 ? 0.5 : Math.hypot(p.planes[k][0], p.planes[k][1]);
+    if (s > 0.2 && s < 0.95) seats++;
+  }
+  return all * p.gx * p.gy > 9000 && seats > all * 0.22;
+}
 export function building(
   b: Building,
   look: Look,
@@ -92,9 +104,9 @@ export function building(
   walls: Soup,
   roofs: Soup,
   plain: Soup,
-  /** its shape as a laser survey found it */
+  /** its shape as a laser survey found it; returns whether its roof could be traced from that */
   plan: Plan | null = null,
-) {
+): boolean {
   const r = b.ring;
   let area = 0,
     lo = Infinity,
@@ -138,11 +150,13 @@ export function building(
         look.seen ? [1, 1, 1] : look.roof,
       );
   if (plan) {
-    const s = shell(plan, base);
+    const s = shell(plan, base),
+      bowl = stands(plan);
     for (const w of s.walls) {
       const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]),
         /* a step in a roof too low for a storey has no windows: 3000 says so */
-        f = w.out || Math.max(w.hi[0] - w.lo[0], w.hi[1] - w.lo[1]) > 3.5 ? g0 : 3000;
+        style = w.out || (!bowl && Math.max(w.hi[0] - w.lo[0], w.hi[1] - w.lo[1]) > 3.5) ? g0 : 3000,
+        f = style + ((w.along ?? 0) % 800);
       face(
         walls,
         [
@@ -168,7 +182,7 @@ export function building(
         for (const q of ShapeUtils.triangulateShape(p, []))
           tile(q.map(i => [t[i * 3], t[i * 3 + 1], t[i * 3 + 2]] as P3));
     }
-    return;
+    return !!s.traced;
   }
   const pitched = area / o.a > 0.7 && o.w < 11 && H < 13 && (b.height == null || H < 11);
   if (pitched) {
@@ -205,7 +219,7 @@ export function building(
       drop = (rise / o.w) * over;
     tile([P(-l, -w, eave - drop), P(l, -w, eave - drop), P(l, 0, eave + rise), P(-l, 0, eave + rise)]);
     tile([P(l, w, eave - drop), P(-l, w, eave - drop), P(-l, 0, eave + rise), P(l, 0, eave + rise)]);
-    return;
+    return false;
   }
   const z = at + H;
   for (let i = 0; i < r.length; i += 2) {
@@ -215,6 +229,7 @@ export function building(
   const pts: Vector2[] = [];
   for (let i = 0; i < r.length; i += 2) pts.push(new Vector2(r[i], r[i + 1]));
   for (const t of ShapeUtils.triangulateShape(pts, [])) tile(t.map(i => [pts[i].x, pts[i].y, z] as P3));
+  return false;
 }
 
 /**

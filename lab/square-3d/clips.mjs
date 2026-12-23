@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { wav } from './wav.mjs';
 
 const [slug, out] = process.argv.slice(2),
   b = await chromium.launch({
@@ -67,21 +68,7 @@ for (const [name, q] of Object.entries(spots)) {
     for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
     return { pcm: btoa(bin), db: 10 * Math.log10(sum / n + 1e-12), peak, a, l: s.now };
   }, q);
-  const pcm = Buffer.from(r.pcm, 'base64'),
-    head = Buffer.alloc(44);
-  head.write('RIFF', 0);
-  head.writeUInt32LE(36 + pcm.length, 4);
-  head.write('WAVEfmt ', 8);
-  head.writeUInt32LE(16, 16);
-  head.writeUInt16LE(1, 20);
-  head.writeUInt16LE(2, 22);
-  head.writeUInt32LE(44100, 24);
-  head.writeUInt32LE(176400, 28);
-  head.writeUInt16LE(4, 32);
-  head.writeUInt16LE(16, 34);
-  head.write('data', 36);
-  head.writeUInt32LE(pcm.length, 40);
-  writeFileSync(join(out, name + '.wav'), Buffer.concat([head, pcm]));
+  writeFileSync(join(out, name + '.wav'), wav(Buffer.from(r.pcm, 'base64')));
   const f = v => (Array.isArray(v) ? v.map(f).join('/') : +v.toFixed(2));
   console.log(
     slug.slice(0, 16).padEnd(17),

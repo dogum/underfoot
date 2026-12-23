@@ -50,6 +50,8 @@ export interface World {
   trunk(x: number, z: number): { d: number } | null;
   /** draw one frame now and wait for the GPU, for pictures */
   frame(): void;
+  /** stop the clock and draw from `p` towards `t`, `dt` seconds on from the last such frame, for films */
+  pose(p: number[], t: number[], dt: number): void;
 }
 
 export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promise<World> {
@@ -129,6 +131,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
   shade.magFilter = shade.minFilter = LinearFilter;
   shade.needsUpdate = true;
   GROUND.uShade.value = shade;
+  GROUND.uLeafy.value = 1 - meta.counts.conifers / Math.max(1, meta.counts.trees);
   const ground = core!.material as MeshStandardMaterial,
     lawn = undergrowth({
       size: meta.size,
@@ -183,7 +186,8 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
   const LOD: [number, number] = [95, 420];
   let fps = 60,
     dpr = Math.min(devicePixelRatio, 2),
-    slow = 0;
+    slow = 0,
+    held = false;
   const fitSize = () => {
     r.setPixelRatio(dpr);
     r.setSize(innerWidth, innerHeight, false);
@@ -193,7 +197,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
   };
   addEventListener('resize', fitSize);
   const draw = (dt: number) => {
-    eye.step(dt);
+    if (!held) eye.step(dt);
     AIR.uTime.value += dt;
     const up = eye.above(),
       c = eye.cam,
@@ -260,6 +264,14 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
     frame() {
       draw(0);
       draw(0);
+    },
+    pose(p, t, dt) {
+      if (!held) r.setAnimationLoop(null);
+      held = true;
+      eye.cam.position.fromArray(p);
+      eye.orbit.target.fromArray(t);
+      eye.cam.lookAt(eye.orbit.target);
+      draw(dt);
     },
   };
   let current = world.photoHour;

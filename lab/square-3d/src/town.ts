@@ -48,6 +48,7 @@ export function addTown(
   /** height of the highest solid thing, from the same survey; NaN where it saw nothing */
   hard: ((x: number, y: number) => number) | null,
   wet: (x: number, y: number) => boolean,
+  say: (s: string) => void,
 ): number {
   let triangles = 0;
   const walls = soup(),
@@ -58,6 +59,7 @@ export function addTown(
     deck = soup(),
     metal = soup(),
     uv = (x: number, y: number): [number, number] => [(x + size / 2) / size, (size / 2 - y) / size];
+  let clean = 0;
   for (const [i, b] of map.buildings.entries()) {
     /* drawn as a building on the map, but it's a pier standing in the river under a bridge */
     if (pier(b, map.roads, wet)) continue;
@@ -74,7 +76,7 @@ export function addTown(
       wall = from[Math.floor(((q * 97) % 1) * from.length)].map(
         (v, i) => v * 0.8 + 0.2 * v * Math.min(2, tint[i] / m),
       );
-    building(
+    clean += +building(
       b,
       {
         wall,
@@ -91,6 +93,8 @@ export function addTown(
       plans[i],
     );
   }
+  if (hard)
+    say(`roofs: ${clean} of ${plans.filter(p => p).length} traced as outlines, the rest built cell by cell`);
   const order = [
     'path',
     'track',

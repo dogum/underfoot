@@ -22,13 +22,13 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 | Building outlines | FEMA USA Structures, OpenStreetMap | with heights where recorded, for places without lidar |
 | Roads, trails, rail, rivers, streams | OpenStreetMap through OpenFreeMap | a stream that goes off a cliff becomes a waterfall |
 | Just outside the square | 3DEP, NAIP, OpenStreetMap water, canopy heights | a sharp belt out to twice the square's width, with trees for the first 700 m |
-| Country to the horizon | 3DEP and NAIP, coarser | out to 16 times the square's width |
+| Country to the horizon | 3DEP and USGS imagery tiles, coarser | out to 16 times the square's width |
 
 ## How it works
 
 1. `src/sources.ts` reads each source for the square and puts it on one grid in metres (`src/frame.ts`).
 2. `src/cloud.ts` picks the lidar surveys that cover the square, newest first, and reads their points in four threads into two height pictures (`src/lidar.ts`): the highest thing the laser touched, and the highest thing it couldn't get through. Without a survey the steps below fall back to the map and the canopy heights.
-3. `src/roofs.ts` finds the flat pieces of each roof in the second picture, and `src/shell.ts` puts walls between them. `src/spans.ts` finds bridge decks and the steel over them, `src/steel.ts` fills in what hangs from it, and `src/crossings.ts` reads the paint off the photo.
+3. `src/roofs.ts` finds the flat pieces of each roof in the second picture, `src/borders.ts` and `src/outline.ts` trace each piece as a clean polygon, and `src/shell.ts` puts walls between them. `src/spans.ts` finds bridge decks and the steel over them, `src/steel.ts` fills in what hangs from it, and `src/crossings.ts` reads the paint off the photo.
 4. `src/trees.ts` finds crowns, and `src/grove.ts` keeps the ones that are green and stand on ground a tree can hold. The sun's place comes from the shadows. `src/species.ts` splits conifers from broadleaf.
 5. `src/relight.ts` takes the morning's shadows out of the photo, and bridges and boats off wide rivers. `src/streams.ts` lays streams in their beds and finds the waterfalls.
 6. `src/terrain.ts` fits triangles to the ground, finer beside roads and buildings. Lost relief goes into a normal map.
@@ -40,7 +40,7 @@ The sources are read once. After that the `.glb` is all the page needs, and `.ca
 
 Some surveys are not in the AWS archive, Yosemite's among them. USGS has those as LAZ tiles: `node lab/square-3d/tile.mjs <file.laz> ...` turns each into a height picture in `.cache/lidar`, which any square touching it will use. The LAZ can go after that.
 
-`shots.mjs`, `clips.mjs` and `try.mjs` take pictures, record sound and click through everything in a real browser.
+`shots.mjs`, `clips.mjs` and `try.mjs` take pictures, record sound and click through everything in a real browser. `film.mjs` flies a path you give it and saves a video with the scene's own sound (needs ffmpeg).
 
 ## Limits
 

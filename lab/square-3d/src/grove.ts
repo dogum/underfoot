@@ -47,15 +47,46 @@ export function growth(
   return { w: n, h: n, d: 1, x0: -half + 0.5, y0: half - 0.5, v };
 }
 
-/** where leaves hide the ground from above, 0 to 255, on an n × n picture of the square */
+/**
+ * Where leaves hide the ground from above, 0 to 255, on an n × n picture of
+ * the square. Crowns reach a little past what was measured, and the gaps
+ * between them count too: the photo shows those in deep shade. Up to 128 is
+ * how sure that is, and the rest how thick the wood is round about, since one
+ * tree in a yard stands on grass.
+ */
 export function shaded(tall: Grid<ArrayLike<number>>, n: number, size: number): Uint8Array {
-  const o = new Uint8Array(n * n);
+  const d = size / n,
+    raw = new Float32Array(n * n);
   for (let r = 0; r < n; r++)
-    for (let c = 0; c < n; c++) {
-      const h = sample(tall, ((c + 0.5) / n - 0.5) * size, (0.5 - (r + 0.5) / n) * size);
-      o[r * n + c] = Math.min(255, Math.max(0, (h - 1.5) * 128));
+    for (let c = 0; c < n; c++)
+      raw[r * n + c] = Math.min(
+        1,
+        Math.max(0, (sample(tall, ((c + 0.5) / n - 0.5) * size, (0.5 - (r + 0.5) / n) * size) - 1.5) / 2),
+      );
+  const near = soften(raw, n, Math.max(1, Math.round(1.5 / d))),
+    wide = soften(raw, n, Math.max(1, Math.round(6 / d))),
+    thick = soften(raw, n, Math.max(1, Math.round(14 / d)));
+  return Uint8Array.from(raw, (v, i) => {
+    const hid = Math.min(1, Math.max(v, near[i] * 2, (wide[i] - 0.22) * 8));
+    return hid * (128 + 127 * Math.min(1, Math.max(0, (thick[i] - 0.3) / 0.35)));
+  });
+}
+/** a box blur, `k` cells each way */
+function soften(v: Float32Array, n: number, k: number) {
+  const go = (from: Float32Array, step: number, row: number) => {
+    const o = new Float32Array(n * n),
+      get = (a: number, b: number) => from[a * row + Math.min(n - 1, Math.max(0, b)) * step];
+    for (let a = 0; a < n; a++) {
+      let s = 0;
+      for (let b = -k; b <= k; b++) s += get(a, b);
+      for (let b = 0; b < n; b++) {
+        o[a * row + b * step] = s / (2 * k + 1);
+        s += get(a, b + k + 1) - get(a, b - k);
+      }
     }
-  return o;
+    return o;
+  };
+  return go(go(v, 1, n), n, 1);
 }
 
 export interface Grove {

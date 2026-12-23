@@ -3,7 +3,7 @@
  *   ground    USGS 3DEP, 1 m lidar where it's been flown
  *   photo     USDA NAIP at 0.6 m with near-infrared, public domain, from Microsoft's Planetary Computer
  *   canopy    Meta and WRI's canopy height map v2, 1.2 m
- *   far view  3DEP and USGS's NAIP mosaic, coarser
+ *   far view  3DEP and USGS's own imagery tiles, coarser
  */
 import { toUTM } from '../../../src/core/utm';
 import { PLATFORM } from '../../../src/data/platform';
@@ -14,13 +14,11 @@ import { bytes, each, json } from './net';
 import { inMemory, openTiff, readWindow } from './tiff';
 
 const DEP = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
-const NAIP_WEB =
-  'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage';
 const PC = 'https://planetarycomputer.microsoft.com/api';
 const CHM = 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/';
 
 /** an ImageServer picture of n×n samples d metres apart, asked for in blocks */
-async function blocks(
+export async function blocks(
   f: Frame,
   half: number,
   n: number,
@@ -40,6 +38,8 @@ async function blocks(
       box = [x(c - 0.5), y(r + h - 0.5), x(c + w - 0.5), y(r - 0.5)].map(v => v.toFixed(4)).join(',');
     const b = await bytes(`${url}?bbox=${box}&bboxSR=3857&imageSR=3857&size=${w},${h}&${extra}&f=image`, {
       timeout: 60000,
+      /* the ground is worth waiting for; a far photo has a stand-in */
+      tries: url === DEP ? 7 : 3,
     });
     await put(b, c, r, w, h);
   });
@@ -334,28 +334,4 @@ export async function canopy(f: Frame): Promise<Grid<Uint8Array>> {
     y0: (O - (r0 + 0.5) * D - f.my) * f.k,
     v,
   };
-}
-
-/** the photo out to the horizon, from USGS's ready-made mosaic */
-export async function farPhoto(f: Frame, half: number, n: number): Promise<Photo> {
-  const rgb = new Uint8Array(n * n * 3),
-    d = (2 * half) / n;
-  /* pixel centres sit half a pixel in, so the block grid is shifted by d/2 */
-  const g = { ...f, mx: f.mx + d / 2 / f.k, my: f.my - d / 2 / f.k };
-  await blocks(
-    g,
-    half,
-    n,
-    d,
-    1024,
-    async (b, c, r, w, h) => {
-      const p = await PLATFORM.decode!(b.slice().buffer as ArrayBuffer, 'image/jpeg');
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++)
-          for (let k = 0; k < 3; k++) rgb[((r + y) * n + c + x) * 3 + k] = p.data[(y * w + x) * 4 + k];
-    },
-    NAIP_WEB,
-    'format=jpg&compressionQuality=88&bandIds=0,1,2',
-  );
-  return { n, rgb, nir: null, date: '', from: 'USGS NAIP mosaic' };
 }

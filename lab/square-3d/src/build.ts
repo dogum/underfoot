@@ -54,6 +54,8 @@ export async function build(a: Ask): Promise<Built> {
     return v;
   };
   const far = a.far === false ? Promise.resolve([]) : country(f, say);
+  /* a slow server: asked now, for the square and the trees past its edge at once */
+  const covered = landCover(a.lat, a.lon, half + 750);
   const [G, pic, chm, map] = await Promise.all([
     timed('ground', ground(f, half, N)),
     timed('photo', photo(f, P, say)),
@@ -101,7 +103,7 @@ export async function build(a: Ask): Promise<Built> {
         Math.min(2047, Math.max(0, (((half - y) / a.size) * 2048) | 0)) * 2048 +
           Math.min(2047, Math.max(0, (((x + half) / a.size) * 2048) | 0))
       ];
-  const cover = await landCover(a.lat, a.lon, half * 1.05);
+  const cover = await covered;
   const {
     kept,
     found,
@@ -223,6 +225,7 @@ export async function build(a: Ask): Promise<Built> {
     plans,
     laser && ((x, y) => at(laser.H, laser.H.hard, x, y) - base),
     (x, y) => on(wet, x, y),
+    say,
   );
   const running = water(map.streams, up, (x, y) => on(wet, x, y));
   triangles += addSoup(glb, 'streams', running.bed, matte(0.2));
@@ -239,7 +242,6 @@ export async function build(a: Ask): Promise<Built> {
         )
       : [];
   if (more.length) {
-    const g = await landCover(a.lat, a.lon, half + 750);
     kind.push(
       ...species(
         more,
@@ -248,7 +250,7 @@ export async function build(a: Ask): Promise<Built> {
           more.map(t => wide!.nir(t.x, t.y, 2)),
           12,
         ),
-        more.map(t => nlcdAt(g, ...f.toLatLon(t.x, t.y)).code),
+        more.map(t => nlcdAt(cover, ...f.toLatLon(t.x, t.y)).code),
       ),
     );
     say(`trees: ${more.length.toLocaleString('en')} more past the edge`);

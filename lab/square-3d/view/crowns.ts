@@ -81,6 +81,25 @@ export function cards(kind: Kind, rich: boolean, style = 0, seed = 3): BufferGeo
       idx.push(p, p + 1, q, q, p + 1, q + 1);
     }
   };
+  /** one stem through several heights: [x, y, z, radius, light] each */
+  const stem = (pts: number[][], sides: number, lobes = 0) => {
+    const base = pos.length / 3;
+    for (const [x, y, z, r, l] of pts)
+      for (let i = 0; i <= sides; i++) {
+        const t = (i / sides) * 6.283,
+          c = Math.cos(t),
+          q = Math.sin(t),
+          /* roots run out from the foot in a few lobes */
+          k = r * (1 + lobes * Math.max(0, 1 - (y + 0.03) / 0.07) * (0.5 + 0.5 * Math.sin(t * 5 + 1)));
+        v(x + c * k, y, z + q * k, [c, 0, q], 0.5, 0.45, l);
+      }
+    for (let j = 0; j + 1 < pts.length; j++)
+      for (let i = 0; i < sides; i++) {
+        const a = base + j * (sides + 1) + i,
+          b = a + sides + 1;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+  };
   if (kind === 'conifer') conifer();
   else broadleaf();
 
@@ -188,8 +207,43 @@ export function cards(kind: Kind, rich: boolean, style = 0, seed = 3): BufferGeo
       N = tall ? 13 : 11,
       each = rich ? 34 : 9,
       size = rich ? 0.27 : 0.5;
-    if (rich) limb([0, -0.03, 0], [0, 0.03, 0], 0.09, 0.056, 9);
-    limb([0, rich ? 0.03 : -0.03, 0], [0.02, mid, 0], 0.056, 0.026, rich ? 8 : 4);
+    if (rich) {
+      const w = () => (R() - 0.5) * 0.05,
+        [x1, z1, x2, z2] = [w(), w(), w(), w()],
+        fork = mid - 0.24;
+      stem(
+        [
+          [0, -0.03, 0, 0.068, 2],
+          [0, 0, 0, 0.054, 2],
+          [0, 0.03, 0, 0.045, 2],
+          [x1 * 0.4, 0.12, z1 * 0.4, 0.041, 2],
+          [x1, 0.25, z1, 0.037, 1.95],
+          [x2 * 0.6, fork, z2 * 0.6, 0.033, 1.88],
+          [x2, mid, z2, 0.025, 1.75],
+          [x2 * 1.6, mid + 0.17, z2 * 1.6, 0.013, 1.66],
+          [x2 * 1.4, mid + 0.3, z2 * 1.4, 0.003, 1.6],
+        ],
+        12,
+        0.5,
+      );
+      /* the great forks, leaving the stem steeply and bending outward */
+      const turn = R() * 6.283;
+      for (let k = 0; k < 4; k++) {
+        const a = turn + k * 1.72 + R() * 0.5,
+          up = fork - 0.05 + k * 0.045,
+          far = 0.42 + R() * 0.18,
+          [c, q] = [Math.cos(a), Math.sin(a)];
+        stem(
+          [
+            [x2 * 0.6, up - 0.02, z2 * 0.6, 0.026, 1.9],
+            [x2 * 0.6 + c * far * 0.22, up + 0.07, z2 * 0.6 + q * far * 0.22, 0.021, 1.85],
+            [c * far * 0.6, up + 0.17, q * far * 0.6, 0.015, 1.75],
+            [c * far, up + 0.25 + R() * 0.06, q * far, 0.007, 1.66],
+          ],
+          6,
+        );
+      }
+    } else limb([0, -0.03, 0], [0.02, mid + 0.12, 0], 0.056, 0.016, 4);
     for (let p = 0; p < N; p++) {
       const yy = 1 - (1.62 * (p + 0.5)) / N,
         rr = Math.sqrt(1 - yy * yy),
