@@ -23,6 +23,10 @@ export interface Plan {
   ring: number[];
   /** typical roof height above `ground` */
   tall: number;
+  /** height of its highest parts above `ground` */
+  peak: number;
+  /** how ragged the measured heights are, 0 to 1 */
+  ragged: number;
 }
 export const OUT = -2,
   OPEN = -1;
@@ -68,6 +72,53 @@ class Fit {
       b = (A * E - B * D) / det;
     return [a, b, (z - a * p - b * q) / n];
   }
+}
+
+/**
+ * How much of a height picture is ragged, 0 to 1: a roof runs straight from one
+ * cell to the next, whatever its pitch, and branches don't.
+ */
+function roughness(z: Float32Array, nx: number, g: number): number {
+  let bad = 0,
+    of = 0;
+  for (let i = 0; i < z.length; i++) {
+    const c = i % nx,
+      bend = Math.max(
+        ...[
+          c && c < nx - 1 ? z[i] - (z[i - 1] + z[i + 1]) / 2 : NaN,
+          i >= nx && i < z.length - nx ? z[i] - (z[i - nx] + z[i + nx]) / 2 : NaN,
+        ]
+          .filter(v => v === v)
+          .map(Math.abs),
+      );
+    if (!(bend >= 0)) continue;
+    of++;
+    if (bend > Math.max(0.7, 0.4 * g)) bad++;
+  }
+  return of ? bad / of : 0;
+}
+
+/**
+ * Whether what was measured is the trees over a building and not its roof:
+ * ragged, and green in the photo on it and close round it. City roofs are
+ * ragged with machinery, but they aren't green.
+ */
+export function overgrown(p: Plan, green: (x: number, y: number) => number): boolean {
+  let n = 0,
+    of = 0;
+  for (let u = -1; u <= 1.01; u += 0.2)
+    for (let v = -1; v <= 1.01; v += 0.2) {
+      const a = u * (p.o.l + 5),
+        b = v * (p.o.w + 5);
+      if (green(p.o.cx + a * p.o.ux - b * p.o.uy, p.o.cy + a * p.o.uy + b * p.o.ux) > 0.05) n++;
+      of++;
+    }
+  return (
+    (p.ragged > 0.5 && n > of * 0.25) ||
+    (p.ragged > 0.35 && n > of * 0.6) ||
+    /* one crown can cover a hut smoothly, but houses in a wood aren't towers */
+    (p.peak > Math.max(12, 1.2 * Math.sqrt(area(p.ring))) && n > of * 0.6)
+  );
 }
 
 /** `hard` gives the elevation the laser found, NaN for nothing; null when it says too little to go by */
@@ -120,7 +171,9 @@ export function survey(ring: number[], hard: (x: number, y: number) => number, g
     }
   }
   if (inside < 9 || seen < inside * 0.6) return null;
-  const highs = [...z].filter(v => v - ground > 2);
+  const highs = [...z].filter(v => v - ground > 2),
+    peak = highs.sort((a, b) => a - b)[Math.floor(highs.length * 0.92)] - ground,
+    ragged = roughness(z, nx, g);
   /* mostly at ground level: built since the survey, or gone before it */
   if (highs.length < seen * 0.35) return null;
   const tall = middle(highs) - ground,
@@ -300,5 +353,5 @@ export function survey(ring: number[], hard: (x: number, y: number) => number, g
       if (n > cast * 0.55 && k !== was[i]) on[i] = k;
     }
   }
-  return { o, nx, ny, gx, gy, on, planes, ring: R, tall };
+  return { o, nx, ny, gx, gy, on, planes, ring: R, tall, peak, ragged };
 }

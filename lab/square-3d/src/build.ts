@@ -18,7 +18,7 @@ import type { Meta } from './meta';
 import { crop, reader, surface } from './pictures';
 import { addSoup, matte } from './parts';
 import { clear, lift as brighten, shadeMap } from './relight';
-import { survey } from './roofs';
+import { overgrown, survey } from './roofs';
 import { landCover, leafy, mix, species, stand } from './species';
 import { canopy, ground, photo } from './sources';
 import { water } from './streams';
@@ -75,6 +75,7 @@ export async function build(a: Ask): Promise<Built> {
     look = reader(pic, a.size);
 
   /* --- laser heights, where someone has flown them: real roofs, real crowns --- */
+  let hidden = 0;
   const laser = await lidar(f, half, G, a.tiles ?? null, say).catch(
       e => (say(`lidar: none this time (${(e as Error).message})`), null),
     ),
@@ -84,13 +85,17 @@ export async function build(a: Ask): Promise<Built> {
       for (let i = 0; i < b.ring.length; i += 2) low = Math.min(low, sample(G, b.ring[i], b.ring[i + 1]));
       const p = survey(b.ring, (x, y) => at(laser.H, laser.H.hard, x, y), low);
       if (!p) return null;
+      if (overgrown(p, (x, y) => look.green(x, y, 0.8))) {
+        hidden++;
+        return null;
+      }
       b.height = p.tall;
       for (const q of p.planes) q[2] -= base;
       return p;
     });
   if (laser)
     say(
-      `lidar: ${plans.filter(p => p).length} of ${map.buildings.length} buildings in their real shape, ${plans.reduce((m, p) => m + (p?.planes.length ?? 0), 0).toLocaleString('en')} pieces of roof`,
+      `lidar: ${plans.filter(p => p).length} of ${map.buildings.length} buildings in their real shape, ${plans.reduce((m, p) => m + (p?.planes.length ?? 0), 0).toLocaleString('en')} pieces of roof; ${hidden} hidden under trees, left as the map has them`,
     );
 
   /* --- trees: every crown that's green and standing on ground a tree can hold --- */

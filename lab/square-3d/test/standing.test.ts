@@ -1,6 +1,7 @@
 /** What stands in the square and isn't a building: old piers in rivers, and trees. */
 import { describe, expect, it } from 'vitest';
-import { grove } from '../src/grove';
+import { grove, growth } from '../src/grove';
+import { overgrown, survey } from '../src/roofs';
 import { ruins } from '../src/ruins';
 
 describe('old piers in a river', () => {
@@ -97,5 +98,52 @@ describe('a survey that stops halfway across the square', () => {
     const west = go(true).filter(t => t.x < -4);
     expect(west.length).toBeGreaterThan(15);
     for (const t of west) expect(t.h).toBeGreaterThan(20);
+  });
+});
+
+describe('a cabin under pines', () => {
+  const ring = [-6, -4, 6, -4, 6, 4, -6, 4],
+    /* branches: any height from 8 to 32 m, with no pattern from one half metre to the next */
+    pines = (x: number, y: number) =>
+      120 + 12 * Math.sin(Math.round(x * 2) * 12.9 + Math.round(y * 2) * 78.2),
+    gable = (_: number, y: number) => 107 - Math.abs(y) * 0.8;
+  it('is not as tall as the pines', () => {
+    expect(overgrown(survey(ring, pines, 100)!, () => 0.4)).toBe(true);
+  });
+  it('keeps a roof the laser saw, among trees or not', () => {
+    expect(overgrown(survey(ring, gable, 100)!, () => 0.4)).toBe(false);
+  });
+  it('nor is a hut under one smooth crown', () => {
+    const hut = [-3, -3, 3, -3, 3, 3, -3, 3],
+      crown = (x: number, y: number) => 124 - (x * x + y * y) * 0.1;
+    expect(overgrown(survey(hut, crown, 100)!, () => 0.4)).toBe(true);
+    expect(overgrown(survey(hut, crown, 100)!, () => -0.1)).toBe(false);
+  });
+  it('nor is a low house with one crown over its corner', () => {
+    const over = (x: number, y: number) => (x > 3 && y > 0 ? 122 : gable(x, y));
+    expect(overgrown(survey(ring, over, 100)!, () => 0.4)).toBe(true);
+    expect(overgrown(survey(ring, over, 100)!, () => -0.1)).toBe(false);
+  });
+  it('and a city roof full of machinery is still a roof', () => {
+    expect(overgrown(survey(ring, pines, 100)!, () => -0.1)).toBe(false);
+  });
+});
+
+describe('the edge of a survey', () => {
+  it('leaves no bare strip through a wood', () => {
+    const half = 64,
+      n = half * 2,
+      wood = { w: n, h: n, d: 1, x0: -half + 0.5, y0: half - 0.5, v: new Uint8Array(n * n).fill(20) },
+      /* flown to 5 m short of the middle, which is no whole number of blocks */
+      seen = ((_h: unknown, _g: unknown, x: number) => (x < -5 ? 20 : NaN)) as never,
+      g = growth(
+        half,
+        wood,
+        { d: 0.5 } as never,
+        seen,
+        () => 0,
+        () => false,
+      );
+    expect(Math.min(...g.v)).toBeGreaterThan(15);
   });
 });

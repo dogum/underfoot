@@ -26,6 +26,7 @@ export function growth(
     B = 16,
     m = Math.ceil(n / B),
     been = new Uint8Array(m * m),
+    hit = new Uint8Array(n * n),
     k = Math.max(1, Math.round(1 / laser.d));
   for (let r = 0; r < n; r++)
     for (let c = 0; c < n; c++) {
@@ -38,12 +39,19 @@ export function growth(
           if (z === z && !(z < top)) top = z;
         }
       if (top !== top) continue;
+      hit[r * n + c] = 1;
       been[((r / B) | 0) * m + ((c / B) | 0)] = 1;
       if (!bare(x, y)) v[r * n + c] = Math.min(110, Math.max(0, top - ground(x, y)));
     }
+  /* past the edge of the survey, which can run through the middle of a block; a river inside it is just bare */
+  const edge = (r: number, c: number) => {
+    for (let a = Math.max(0, r - 1); a <= Math.min(m - 1, r + 1); a++)
+      for (let b = Math.max(0, c - 1); b <= Math.min(m - 1, c + 1); b++) if (!been[a * m + b]) return true;
+    return false;
+  };
   for (let r = 0; r < n; r++)
     for (let c = 0; c < n; c++)
-      if (!been[((r / B) | 0) * m + ((c / B) | 0)])
+      if (!hit[r * n + c] && edge((r / B) | 0, (c / B) | 0))
         v[r * n + c] = sample(chm, c + 0.5 - half, half - r - 0.5);
   const block = (t: number) => Math.min(m - 1, Math.max(0, Math.floor(t / B))),
     flown = (x: number, y: number) => !!been[block(half - y) * m + block(x + half)];
