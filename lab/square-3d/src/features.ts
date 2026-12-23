@@ -26,8 +26,8 @@ export interface Building {
 export interface Features {
   roads: Road[];
   buildings: Building[];
-  /** rings, holes included, even–odd */
-  water: number[][];
+  /** one entry per mapped shape: its rings, holes included */
+  water: number[][][];
 }
 const WIDTH: Record<string, number> = {
   motorway: 11,
@@ -90,6 +90,30 @@ export function dense(l: ArrayLike<number>, step: number): number[] {
   return o;
 }
 
+/** the mapped water of a wider square, for the country just outside */
+export async function waters(f: Frame): Promise<number[][][]> {
+  const half = f.size / 2,
+    spots: { lat: number; lon: number }[] = [],
+    n = Math.max(4, Math.ceil(f.size / 600));
+  for (let a = 0; a <= n; a++)
+    for (let b = 0; b <= n; b++) {
+      const [lat, lon] = f.toLatLon((a / n - 0.5) * 2 * half, (b / n - 0.5) * 2 * half);
+      spots.push({ lat, lon });
+    }
+  const out: number[][][] = [];
+  for (const t of await each(tilesFor(spots, 5), 6, ([x, y]) => ofmTile(x, y)))
+    for (const g of t.feats)
+      if (g.L === 'water' && g.t === 3 && g.p.brunnel !== 'tunnel')
+        out.push(
+          g.r.map((r: ArrayLike<number>) => {
+            const o: number[] = [];
+            for (let i = 0; i < r.length; i += 2) o.push(...f.toLocal(r[i + 1], r[i]));
+            return o;
+          }),
+        );
+  return out;
+}
+
 export async function features(f: Frame, log: (s: string) => void): Promise<Features> {
   const half = f.size / 2,
     local = (r: ArrayLike<number>) => {
@@ -111,7 +135,7 @@ export async function features(f: Frame, log: (s: string) => void): Promise<Feat
     }),
   ]);
   const roads: Road[] = [],
-    water: number[][] = [],
+    water: number[][][] = [],
     osm: Building[] = [],
     H = half - 0.5;
   for (const t of tiles) {
@@ -161,7 +185,7 @@ export async function features(f: Frame, log: (s: string) => void): Promise<Feat
           flush();
         }
       } else if (g.L === 'water' && g.t === 3 && p.brunnel !== 'tunnel') {
-        for (const r of g.r) water.push(local(r));
+        water.push(g.r.map(local));
       } else if (g.L === 'building' && g.t === 3 && !p.hide_3d) {
         for (const r of g.r) {
           const ring = tidy(local(r));
@@ -218,22 +242,37 @@ function cells(f: Frame) {
     }
   return out;
 }
-/** even–odd fill of rings into an n×n picture of the square */
-export function fill(rings: number[][], n: number, size: number): Uint8Array {
+/**
+ * Shapes into an n×n picture of the square. Holes count within a shape, and
+ * shapes only ever add: map tiles overlap at their edges, so the same river
+ * comes twice there.
+ */
+export function fill(shapes: number[][][], n: number, size: number): Uint8Array {
   const o = new Uint8Array(n * n),
     s = n / size;
-  for (let r = 0; r < n; r++) {
-    const y = size / 2 - (r + 0.5) / s,
-      xs: number[] = [];
+  for (const rings of shapes) {
+    let lo = Infinity,
+      hi = -Infinity;
     for (const g of rings)
-      for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2)
-        if (g[i + 1] > y !== g[j + 1] > y)
-          xs.push(((g[j] - g[i]) * (y - g[i + 1])) / (g[j + 1] - g[i + 1]) + g[i]);
-    xs.sort((a, b) => a - b);
-    for (let i = 0; i + 1 < xs.length; i += 2) {
-      const a = Math.max(0, Math.ceil((xs[i] + size / 2) * s - 0.5)),
-        b = Math.min(n - 1, Math.floor((xs[i + 1] + size / 2) * s - 0.5));
-      for (let c = a; c <= b; c++) o[r * n + c] ^= 1;
+      for (let i = 1; i < g.length; i += 2) {
+        lo = Math.min(lo, g[i]);
+        hi = Math.max(hi, g[i]);
+      }
+    const from = Math.max(0, Math.floor((size / 2 - hi) * s - 0.5)),
+      to = Math.min(n - 1, Math.ceil((size / 2 - lo) * s - 0.5));
+    for (let r = from; r <= to; r++) {
+      const y = size / 2 - (r + 0.5) / s,
+        xs: number[] = [];
+      for (const g of rings)
+        for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2)
+          if (g[i + 1] > y !== g[j + 1] > y)
+            xs.push(((g[j] - g[i]) * (y - g[i + 1])) / (g[j + 1] - g[i + 1]) + g[i]);
+      xs.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < xs.length; i += 2) {
+        const a = Math.max(0, Math.ceil((xs[i] + size / 2) * s - 0.5)),
+          b = Math.min(n - 1, Math.floor((xs[i + 1] + size / 2) * s - 0.5));
+        if (b >= a) o.fill(1, r * n + a, r * n + b + 1);
+      }
     }
   }
   return o;

@@ -1,6 +1,6 @@
 /** A square of the map to one .glb: reads every source, turns each into geometry, and says what it found. */
 import { nlcdAt } from '../../../src/data/nlcdgrid';
-import { features, fill } from './features';
+import { features, fill, waters } from './features';
 import { frame, sample } from './frame';
 import type { Grid } from './frame';
 import { Glb } from './glb';
@@ -66,7 +66,8 @@ export async function build(a: Ask): Promise<Built> {
     a.far === false
       ? []
       : [
-          { half: a.size * 2, n: 1025, px: 4096 },
+          { half: a.size, n: 2049, px: 4096 },
+          { half: a.size * 2, n: 1025, px: 3072 },
           { half: a.size * 8, n: 1025, px: 3072 },
         ];
   const timed = async <T>(what: string, p: Promise<T>) => {
@@ -74,28 +75,46 @@ export async function build(a: Ask): Promise<Built> {
     say(`${what} read`);
     return v;
   };
-  const far = Promise.all(
-    RINGS.map(async r => {
+  interface Ring {
+    half: number;
+    n: number;
+    px: number;
+    g: Grid<Float32Array>;
+    p: Photo;
+    /** mapped water, on every ring but the farthest */
+    wet: Uint8Array | null;
+  }
+  const far: Promise<Ring[]> = Promise.all(
+    RINGS.map(async (r): Promise<Ring | null> => {
       const wide = () => farPhoto(f, r.half, r.px),
-        [g, p] = await Promise.all([
+        km = `${((r.half * 2) / 1000).toFixed(0)} km`;
+      try {
+        const [g, p, wet] = await Promise.all([
           ground(f, r.half, r.n),
           /* near country from the same choice of flights as the square; the far country from USGS's mosaic */
           r.half <= 6000
             ? photo(
                 frame(a.lat, a.lon, r.half * 2),
-                3072,
-                s => say(s.replace('photo:', 'near country:')),
+                r.px,
+                s => say(s.replace('photo:', `out to ${km}:`)),
                 1.35,
-              ).catch(e => (say(`near country: ${(e as Error).message}, using USGS's mosaic`), wide()))
+              ).catch(e => (say(`out to ${km}: ${(e as Error).message}, using USGS's mosaic`), wide()))
             : wide(),
+          r.half <= a.size * 2
+            ? waters(frame(a.lat, a.lon, r.half * 2))
+                .then(w => fill(w, 2048, r.half * 2))
+                .catch(e => (say(`water out to ${km} missing: ${(e as Error).message}`), null))
+            : null,
         ]);
-      say(`country out to ${((r.half * 2) / 1000).toFixed(0)} km read`);
-      return { ...r, g, p };
+        say(`country out to ${km} read`);
+        return { ...r, g, p, wet } as Ring;
+      } catch (e) {
+        /* the next ring out reaches in to cover for it */
+        say(`country out to ${km} missing: ${(e as Error).message}`);
+        return null;
+      }
     }),
-  ).catch((e): { half: number; n: number; px: number; g: Grid<Float32Array>; p: Photo }[] => {
-    say(`no far view: ${(e as Error).message}`);
-    return [];
-  });
+  ).then(all => all.filter(r => r !== null));
   const [G, pic, chm, map] = await Promise.all([
     timed('ground', ground(f, half, N)),
     timed('photo', photo(f, P, say)),
@@ -116,7 +135,7 @@ export async function build(a: Ask): Promise<Built> {
   const slope = (x: number, y: number) =>
     Math.hypot(up(x + 2, y) - up(x - 2, y), up(x, y + 2) - up(x, y - 2)) / 4;
   const built = fill(
-      map.buildings.map(b => b.ring),
+      map.buildings.map(b => [b.ring]),
       2048,
       a.size,
     ),
@@ -143,10 +162,20 @@ export async function build(a: Ask): Promise<Built> {
     ),
     kept = raw.filter(t => {
       const g = look.green(t.x, t.y, 1.2);
-      return g > 0.02 && slope(t.x, t.y) < (g > 0.15 ? 2.2 : 1.2) && !(on(built, t.x, t.y) && t.h < 12);
+      /* a crown may lean out over the bank; one with water all round it is a rock or a riffle */
+      const afloat = [
+        [0, 0],
+        [4, 0],
+        [-4, 0],
+        [0, 4],
+        [0, -4],
+      ].every(([p, q]) => on(wet, t.x + p, t.y + q));
+      return (
+        !afloat && g > 0.02 && slope(t.x, t.y) < (g > 0.15 ? 2.2 : 1.2) && !(on(built, t.x, t.y) && t.h < 12)
+      );
     });
   say(`trees: height map moved ${off.dx.toFixed(1)} m east, ${off.dy.toFixed(1)} m north to fit the photo`);
-  say(`trees: ${raw.length} found, ${raw.length - kept.length} dropped (bare rock, cliff or roof)`);
+  say(`trees: ${raw.length} found, ${raw.length - kept.length} dropped (bare rock, cliff, roof or water)`);
   const day = pic.date
       ? Math.round((Date.parse(pic.date) - Date.parse(pic.date.slice(0, 4) + '-01-01')) / 864e5) + 1
       : 200,
@@ -211,12 +240,14 @@ export async function build(a: Ask): Promise<Built> {
       normalTexture: { index: glb.texture(normJpg, 'relief') },
     }),
     80,
+    (await far).length ? Math.round((await far)[0].g.d / G.d) : 0,
   );
   triangles += land.tri.length / 3;
 
   /* --- the country around it, with a hole where the square goes --- */
   const rings = await far;
-  let inner = half;
+  let inner = half,
+    from = G;
   let last = { rgb: pic.rgb, n: P, half };
   for (const r of rings) {
     tone(r.p, r.half, inner, last);
@@ -234,15 +265,11 @@ export async function build(a: Ask): Promise<Built> {
           e[y * r.n + x] = 1e9;
       }
     lift(e, r.n);
-    /* the ring's inner edge takes the square's own heights, so the two meet */
-    if (inner === half)
-      for (let y = 0; y < r.n; y++)
-        for (let x = 0; x < r.n; x++)
-          if (
-            ((x === c0 || x === c1) && y >= c0 && y <= c1) ||
-            ((y === c0 || y === c1) && x >= c0 && x <= c1)
-          )
-            r.g.v[y * r.n + x] = sample(G, -r.half + x * r.g.d, r.half - y * r.g.d);
+    /* its inner edge takes the heights of the finer ground it meets */
+    for (let y = 0; y < r.n; y++)
+      for (let x = 0; x < r.n; x++)
+        if (((x === c0 || x === c1) && y >= c0 && y <= c1) || ((y === c0 || y === c1) && x >= c0 && x <= c1))
+          r.g.v[y * r.n + x] = sample(from, -r.half + x * r.g.d, r.half - y * r.g.d);
     const m = fit(r.n, e, 220_000, 2, (x, y) => x > c0 && x < c1 && y > c0 && y < c1);
     const id = rings.indexOf(r) + 1;
     addGround(
@@ -258,6 +285,13 @@ export async function build(a: Ask): Promise<Built> {
           baseColorTexture: {
             index: glb.texture(await a.jpeg(r.p.rgb, r.p.n, r.p.n, 82), `far photo ${id}`),
           },
+          ...(r.wet
+            ? {
+                metallicRoughnessTexture: {
+                  index: glb.texture(await a.jpeg(surface(r.wet), 2048, 2048, 85), `far surface ${id}`),
+                },
+              }
+            : {}),
           metallicFactor: 0,
           roughnessFactor: 1,
         },
@@ -269,9 +303,11 @@ export async function build(a: Ask): Promise<Built> {
         },
       }),
       0,
+      rings[id] ? Math.round(rings[id].g.d / r.g.d) : 0,
     );
     triangles += m.tri.length / 3;
     inner = r.half;
+    from = r.g;
     last = { rgb: r.p.rgb, n: r.p.n, half: r.half };
   }
 

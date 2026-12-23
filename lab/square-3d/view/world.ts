@@ -68,9 +68,13 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
     }
     const m = o.material as MeshStandardMaterial;
     if (o.name === 'ground' || o.name.startsWith('far')) {
-      o.material = groundMaterial(m, o.name === 'ground', aniso);
+      o.material = groundMaterial(
+        m,
+        o.name === 'ground' ? 'core' : o.name === 'far1' && meta.rings[0].half === meta.size ? 'belt' : 'far',
+        aniso,
+      );
       o.receiveShadow = true;
-      o.castShadow = o.name !== 'far2';
+      o.castShadow = o.name !== `far${meta.rings.length}`;
       if (o.name === 'ground') core = o;
       scene.add(o);
     } else {

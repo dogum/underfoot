@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { useNode } from '../../../src/headless/node';
 import { build } from './build';
 import type { Ask } from './build';
-import { useCache } from './net';
+import { trim, useCache } from './net';
 
 let enc:
   | ((d: { data: Uint8ClampedArray; width: number; height: number }, o: object) => Promise<ArrayBuffer>)
   | null = null;
-export async function makeScene(a: Omit<Ask, 'jpeg'> & { cacheDir?: string | null }) {
+export async function makeScene(a: Omit<Ask, 'jpeg'> & { cacheDir?: string | null; cacheMB?: number }) {
   const dir = a.cacheDir ?? null;
   useCache(dir && join(dir, 'raw'));
   await useNode({ cacheDir: dir && join(dir, 'map'), userAgent: 'square-3d/0.1' });
@@ -22,7 +22,7 @@ export async function makeScene(a: Omit<Ask, 'jpeg'> & { cacheDir?: string | nul
     );
     enc = m.default as never;
   }
-  return build({
+  const made = await build({
     ...a,
     jpeg: async (rgb, width, height, quality) => {
       const d = new Uint8ClampedArray(width * height * 4);
@@ -40,5 +40,12 @@ export async function makeScene(a: Omit<Ask, 'jpeg'> & { cacheDir?: string | nul
         ),
       );
     },
-  });
+  }); /* what was fetched is only kept to make the next build quick, so it has a ceiling */
+  if (dir) {
+    const { kept, gone } = trim(join(dir, 'raw'), (a.cacheMB ?? 3000) * 1e6);
+    a.log?.(
+      `downloads kept for next time: ${(kept / 1e6).toFixed(0)} MB${gone ? `, ${(gone / 1e6).toFixed(0)} MB of the oldest deleted` : ''}`,
+    );
+  }
+  return made;
 }

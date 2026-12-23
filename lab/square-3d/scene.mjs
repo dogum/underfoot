@@ -21,6 +21,7 @@ const here = import.meta.dirname,
       name: { type: 'string' },
       out: { type: 'string', default: join(here, 'out') },
       'no-far': { type: 'boolean', default: false },
+      'cache-mb': { type: 'string', default: '3000' },
       page: { type: 'boolean', default: false },
       quiet: { type: 'boolean', default: false },
     },
@@ -29,7 +30,7 @@ const here = import.meta.dirname,
   km = +o.km;
 if (!Number.isFinite(lat) || !Number.isFinite(lon) || !(km >= 0.3 && km <= 5)) {
   console.error(
-    'usage: scene.mjs --at <lat>,<lon> --km <0.3 to 5> [--name <text>] [--out <folder>] [--no-far] [--page]',
+    'usage: scene.mjs --at <lat>,<lon> --km <0.3 to 5> [--name <text>] [--out <folder>] [--no-far] [--page] [--cache-mb <limit>]',
   );
   process.exit(2);
 }
@@ -40,6 +41,7 @@ const { glb, meta } = await makeScene({
     name: o.name,
     far: !o['no-far'],
     cacheDir: join(here, '.cache'),
+    cacheMB: +o['cache-mb'],
     log: o.quiet ? undefined : s => console.error(s),
   }),
   slug = meta.name

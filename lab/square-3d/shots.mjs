@@ -4,6 +4,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
+/* AT=x,y,z,tx,ty,tz adds a view called "at": metres east, up and south of the middle, and what to look at */
+const AT = process.env.AT?.split(',').map(Number);
 const [slug = 'yosemite-valley', out = 'lab/square-3d/out/shots', ...only] = process.argv.slice(2),
   port = process.env.PORT ?? 8790,
   /* the views any square has: the overview, a low pass over the middle from two sides, and straight down */
@@ -20,6 +22,14 @@ const [slug = 'yosemite-valley', out = 'lab/square-3d/out/shots', ...only] = pro
         w.eye.place([s * 0.17, w.height(s * 0.17, -s * 0.17) + 110, -s * 0.17], [0, w.height(0, 0) + 10, 0]))(
         w.meta.size,
       ),
+    /* on foot in the middle, facing north and a little up */
+    walk: w => {
+      w.eye.home();
+      w.eye.set('walk');
+      w.eye.yaw = 0;
+      w.eye.pitch = 0.2;
+      w.eye.step(0);
+    },
     down: w => w.eye.place([5, 700, 10], [0, 0, 0]),
   },
   VIEWS =
@@ -36,6 +46,7 @@ const [slug = 'yosemite-valley', out = 'lab/square-3d/out/shots', ...only] = pro
           floor: w => w.eye.stand(-150, 330, 0.9, 0.05),
           dusk: w => (w.eye.place([-1100, 330, 700], [300, 120, -200]), w.hour(18.2)),
         };
+if (AT) VIEWS.at = `w => w.eye.place([${AT.slice(0, 3)}], [${AT.slice(3)}])`;
 mkdirSync(out, { recursive: true });
 const b = await chromium.launch({
     channel: 'chromium',

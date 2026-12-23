@@ -21,7 +21,7 @@ Everything lives in `lab/square-3d/` of the underfoot repo (branch `experiment/s
    About 45 seconds the first time, 15 to 25 after that. It writes `out/<name>.glb` (any 3D program), `out/<name>.json` (what is in it) and, with `--page`, `out/<name>.html` (one file, opens with a double click).
 5. **Read the log.** Lines that change what you should tell the person:
    - `no land-cover map today`: conifer or broadleaf is a guess. Run it again later.
-   - `no far view`: the horizon is missing. Run it again.
+   - `country out to ... missing`: a ring of the surroundings failed to load, so it is coarser there. Run it again.
    - `no NAIP photo covers the whole square`: outside the lower 48, or on the coast. Move or shrink the square.
 6. **Look at it before saying it worked.** Start `node lab/square-3d/serve.mjs` and run `node lab/square-3d/shots.mjs <name> <folder>`, then open the pictures. Check for black patches, trees in water, and buildings floating or buried.
 7. **Hand over** the pictures and the file, with the counts from the `.json` and the limits below that apply.

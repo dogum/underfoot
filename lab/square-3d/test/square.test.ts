@@ -2,6 +2,12 @@ import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { frame, sample } from '../src/frame';
 import type { Grid } from '../src/frame';
+import { mkdtempSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fill } from '../src/features';
+import { seam } from '../src/land';
+import { lane, trim } from '../src/net';
 import { building, soup } from '../src/solids';
 import { flights, inLeaf } from '../src/sources';
 import { species } from '../src/species';
@@ -219,5 +225,78 @@ describe('tiff', () => {
     const t = await openTiff(inMemory(b)),
       got = await readWindow(t, t.levels[0], 1, 1, 3, 2);
     expect([...got]).toEqual([6, 7, 8, 11, 12, 13].map(i => px[i]));
+  });
+});
+
+describe('water', () => {
+  const box = (x0: number, x1: number, y0 = -20, y1 = 20) => [x0, y0, x1, y0, x1, y1, x0, y1],
+    at = (m: Uint8Array, x: number, y: number) => m[Math.floor(50 - y) * 100 + Math.floor(x + 50)];
+  it('stays water where two map tiles both draw the river', () => {
+    const m = fill([[box(-50, 5)], [box(-5, 50)]], 100, 100);
+    expect([at(m, -30, 0), at(m, 0, 0), at(m, 30, 0)]).toEqual([1, 1, 1]);
+  });
+  it('leaves an island dry', () => {
+    const m = fill([[box(-50, 50), box(-10, 10, -5, 5)]], 100, 100);
+    expect([at(m, -30, 0), at(m, 0, 0)]).toEqual([1, 0]);
+  });
+});
+
+describe('the seam between near and far ground', () => {
+  it('covers the whole gap where a cliff parts them', () => {
+    const cliff = (t: number) => (t < 5 ? 0 : 100),
+      own = Array.from({ length: 17 }, (_, t) => [t, cliff(t)] as [number, number]),
+      far = (t: number) => {
+        const a = Math.min(8, Math.floor(t / 8) * 8);
+        return cliff(a) + ((cliff(a + 8) - cliff(a)) * (t - a)) / 8;
+      };
+    for (const [t, low, high] of seam(own, 8, far)) {
+      expect(low).toBeLessThan(Math.min(cliff(t), far(t)));
+      expect(high).toBeGreaterThan(Math.max(cliff(t), far(t)));
+    }
+  });
+  it('has a corner wherever either side has one', () => {
+    expect(
+      seam(
+        [
+          [0, 0],
+          [3, 1],
+          [16, 2],
+        ],
+        8,
+        () => 0,
+      ).map(c => c[0]),
+    ).toEqual([0, 3, 8, 16]);
+  });
+});
+
+describe('the download cache', () => {
+  it('drops what was used longest ago once it is over its limit', () => {
+    const d = mkdtempSync(join(tmpdir(), 'square-'));
+    ['old', 'mid', 'new'].forEach((n, i) => {
+      writeFileSync(join(d, n), new Uint8Array(100));
+      utimesSync(join(d, n), 1000 + i, 1000 + i);
+    });
+    expect(trim(d, 250)).toEqual({ kept: 200, gone: 100 });
+    expect(readdirSync(d).sort()).toEqual(['mid', 'new']);
+  });
+});
+
+describe('requests', () => {
+  it('never sends one server more than six at a time, and gets through them all', async () => {
+    let now = 0,
+      most = 0,
+      done = 0;
+    await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        lane('example.org', async () => {
+          most = Math.max(most, ++now);
+          await new Promise(r => setTimeout(r, 1 + (i % 3)));
+          now--;
+          done++;
+          if (i === 4) throw new Error('one fails');
+        }).catch(() => {}),
+      ),
+    );
+    expect([most, done, now]).toEqual([6, 30, 0]);
   });
 });

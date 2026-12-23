@@ -7,10 +7,14 @@ export const GROUND = { uPhotoSun: { value: new Vector3(0, 1, 0) }, uPhoto: { va
 
 export function groundMaterial(
   from: MeshStandardMaterial,
-  core: boolean,
+  /** the square itself, the sharp belt round it, or the country beyond */
+  kind: 'core' | 'belt' | 'far',
   aniso: number,
 ): MeshStandardMaterial {
-  const map = from.map as Texture,
+  const core = kind === 'core',
+    /* the square and the belt know where their water is */
+    wets = !!from.roughnessMap,
+    map = from.map as Texture,
     rel = from.normalMap as Texture;
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = aniso;
@@ -18,7 +22,7 @@ export function groundMaterial(
   const m = new MeshStandardMaterial({
     map,
     normalMap: rel,
-    roughnessMap: core ? from.roughnessMap : null,
+    roughnessMap: wets ? from.roughnessMap : null,
     roughness: 1,
     metalness: 0,
   });
@@ -38,7 +42,7 @@ export function groundMaterial(
           float steep = smoothstep(.64, .34, wn.y);
           vec3 pic = texture2D(map, vMapUv).rgb;
           /* on a wall the photo is one pixel smeared down many metres: take its broad colour and let grain do the rest */
-          vec3 broad = textureLod(map, vMapUv, ${core ? '4.5' : '3.'}).rgb;
+          vec3 broad = textureLod(map, vMapUv, ${{ core: '4.5', belt: '3.8', far: '3.' }[kind]}).rgb;
           float bl = dot(broad, vec3(.3, .59, .11));
           pic = mix(pic, mix(vec3(bl), broad, .6) * vec3(1.04, 1., .95) + .035, steep * .88);
           float dist = length(vW - cameraPosition);
@@ -61,7 +65,7 @@ export function groundMaterial(
           float close = exp(-dist / 260.), mid_ = exp(-dist / 1400.);
           vec3 an = abs(wn);
           ${
-            core
+            kind !== 'far'
               ? `/* cliffs: one photo pixel is stretched over many metres of wall, so grain and streaks fill it in */
           vec2 wall = an.x > an.z ? vW.zy : vW.xy;
           float streak = fbm(wall * vec2(.085, .012)), crack = fbm(wall * vec2(.22, .05) + 4.), grain = fbm(wall * vec2(2.7, 1.1));
@@ -80,9 +84,14 @@ export function groundMaterial(
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          core
+          wets
             ? `float roughnessFactor = .97;
-          float wet = smoothstep(.45, .6, texture2D(roughnessMap, vRoughnessMapUv).r) * step(.93, wn.y + .06);
+          float wet = smoothstep(.45, .6, texture2D(roughnessMap, vRoughnessMapUv).r) * step(.93, wn.y + .06)${
+            /* the last ring with mapped water lets it go gently, since past it there's only the photo */
+            kind === 'far'
+              ? ' * smoothstep(0., .22, min(min(vMapUv.x, 1. - vMapUv.x), min(vMapUv.y, 1. - vMapUv.y)))'
+              : ''
+          };
           if (wet > 0.) {
             vec2 p = vW.xz; float t = uTime, calm = exp(-dist / 700.);
             vec2 a = vec2(vn(p * 1.1 + vec2(t * .5, t * .2)) - vn(p * 1.1 + vec2(.35 + t * .5, t * .2)), vn(p * 1.1 + vec2(t * .5, t * .2)) - vn(p * 1.1 + vec2(t * .5, .35 + t * .2)));
@@ -98,15 +107,15 @@ export function groundMaterial(
         .replace(
           '#include <lights_fragment_maps>',
           `#include <lights_fragment_maps>
-${core ? '#if defined(RE_IndirectSpecular)\n          radiance *= mix(1., 1.15, wet);\n#endif' : ''}`,
+${wets ? '#if defined(RE_IndirectSpecular)\n          radiance *= mix(1., 1.15, wet);\n#endif' : ''}`,
         )
         .replace(
           '#include <lights_physical_fragment>',
-          `#include <lights_physical_fragment>\n${core ? 'if (wet < .5) ' : ''}{ material.specularColor *= .35; material.specularColorBlended *= .35; material.specularF90 = .12; }`,
+          `#include <lights_physical_fragment>\n${wets ? 'if (wet < .5) ' : ''}{ material.specularColor *= .35; material.specularColorBlended *= .35; material.specularF90 = .12; }`,
         )
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);');
     },
-    core ? 'core' : 'far',
+    kind + (wets ? '-wet' : ''),
   );
   return m;
 }

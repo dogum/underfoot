@@ -20,7 +20,8 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 | Conifer or broadleaf | USGS NLCD 2021, then near-infrared within each class | |
 | Buildings | FEMA USA Structures, OpenStreetMap | outlines; heights where recorded |
 | Roads, trails, bridges, water | OpenStreetMap through OpenFreeMap | |
-| Country to the horizon | 3DEP and NAIP, coarser | 8 times the square each way from the centre |
+| Just outside the square | 3DEP, NAIP, OpenStreetMap water | a sharp belt out to twice the square's width |
+| Country to the horizon | 3DEP and NAIP, coarser | out to 16 times the square's width |
 
 ## How it works
 
@@ -33,6 +34,8 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 ## Limits
 
 - US only. NAIP covers the lower 48.
+- Up to 5 km a side: that took 94 seconds from nothing, 1.7 GB of memory and a 77 MB file on an M1. Bigger squares spread the same detail thinner, so 2 to 3 km looks best.
+- Downloads are kept in `.cache`, 3 GB at most, the least recently used deleted first (`--cache-mb` changes it).
 - Building heights are guessed from the footprint when nobody recorded one. Walls and windows are always invented.
 - Cliffs come from a photo taken from above, so each pixel is stretched down the wall and grain fills it in.
 - From the air it looks close to a photo. At eye level it looks like a good game: the photo is 0.6 m a pixel, and grass and bark are drawn.
