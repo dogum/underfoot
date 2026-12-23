@@ -1,4 +1,5 @@
 import type { Mode } from './eye';
+import { listen } from './listen';
 import { pick } from './pick';
 import { show } from './world';
 import type { World } from './world';
@@ -47,6 +48,7 @@ async function open(data: ArrayBuffer, back: boolean) {
       b.setAttribute('aria-pressed', String(on));
       w.layer(b.dataset.layer as 'trees', on);
     };
+  listen(w, $<HTMLButtonElement>('#sound'));
   $('#back').hidden = !back;
   $('#back').onclick = () => (location.href = location.pathname);
   $('#hud').hidden = false;

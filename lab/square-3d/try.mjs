@@ -131,6 +131,39 @@ for (const l of ['trees', 'built', 'photo']) {
 await p.locator('#hour').fill('19');
 await p.waitForTimeout(300);
 ok('sun slider sets the hour', (await p.locator('#hourv').textContent()) === '19:00');
+ok('silent until asked', await p.evaluate(() => !window.soundscape));
+await p.locator('#sound').click();
+await p.waitForFunction(() => window.soundscape?.now, null, { timeout: 8000 }).catch(() => {});
+const heard = await p.evaluate(async () => {
+  const s = window.soundscape,
+    a = s.ctx.createAnalyser(),
+    d = new Float32Array(2048);
+  s.out.connect(a);
+  let top = 0;
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 50));
+    a.getFloatTimeDomainData(d);
+    top = Math.max(top, Math.hypot(...d) / Math.sqrt(d.length));
+  }
+  return top;
+});
+ok(`Sound button makes sound (level ${heard.toFixed(3)})`, heard > 0.002);
+/* a car due in 0.6 s must be silent until then: this once came out as a thump */
+const early = await p.evaluate(async () => {
+  const c = new OfflineAudioContext(2, 88200, 44100),
+    s = new window.soundscape.constructor(c);
+  s.car(0.6, 1);
+  const o = (await c.startRendering()).getChannelData(0),
+    top = (a, b) => o.slice(a * 44100, b * 44100).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  return [top(0, 0.55), top(1.2, 2)];
+});
+ok(
+  `a sound waits for its time (${early.map(v => v.toFixed(4)).join(' then ')})`,
+  early[0] < 1e-3 && early[1] > early[0],
+);
+await p.keyboard.press('m');
+await p.waitForTimeout(200);
+ok('M turns it off', await p.evaluate(() => window.soundscape.ctx.state === 'suspended'));
 await p.setViewportSize({ width: 390, height: 844 });
 await p.waitForTimeout(500);
 ok('nothing wider than a phone', await p.evaluate(() => document.documentElement.scrollWidth <= 390));

@@ -31,6 +31,7 @@ interface Cell {
   ball: Sphere;
 }
 interface Stock {
+  kind: Kind;
   n: number;
   m: Float32Array;
   tint: Float32Array;
@@ -113,11 +114,22 @@ export class Forest extends Group {
       caster.frustumCulled = false;
       caster.castShadow = true;
       caster.count = 0;
-      const st: Stock = { n, m, tint, cells, lod, caster };
+      const st: Stock = { kind, n, m, tint, cells, lod, caster };
       caster.onBeforeRender = () => void (caster.count = 0);
       this.add(caster);
       this.stock.push(st);
     }
+  }
+  /** how many trees of each kind stand within r metres */
+  around(x: number, z: number, r: number): Record<Kind, number> {
+    const out = { conifer: 0, broadleaf: 0 };
+    for (const s of this.stock)
+      for (const c of s.cells) {
+        if (Math.hypot(c.ball.center.x - x, c.ball.center.z - z) > c.ball.radius + r) continue;
+        for (let i = c.from; i < c.from + c.n; i++)
+          if (Math.hypot(s.m[i * 16 + 12] - x, s.m[i * 16 + 14] - z) < r) out[s.kind]++;
+      }
+    return out;
   }
   /** the nearest trunk to a point within 15 m, and how far off it is */
   trunk(x: number, z: number): { x: number; z: number; d: number } | null {

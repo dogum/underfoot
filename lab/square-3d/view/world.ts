@@ -17,6 +17,7 @@ import type { Meta } from '../src/build';
 import { AIR } from './air';
 import { builtMaterial } from './built';
 import { Eye } from './eye';
+import { Ears } from './ears';
 import { Forest } from './forest';
 import { grass } from './grass';
 import { GROUND, groundMaterial } from './ground';
@@ -24,6 +25,11 @@ import { heights, raster } from './heights';
 import { Light, toward } from './light';
 
 export interface World {
+  /** what's around, for the sound; made the first time it's asked for */
+  ears(): Ears;
+  /** called after every frame */
+  tick: ((dt: number) => void) | null;
+  now(): number;
   meta: Meta;
   eye: Eye;
   hour(h: number): { azimuth: number; elevation: number };
@@ -191,7 +197,11 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
     r.render(scene, c);
   };
   fitSize();
+  let ears: Ears | null = null;
   const world: World = {
+    ears: () => (ears ??= new Ears(meta.size, core!, built, forest, h)),
+    tick: null,
+    now: () => current,
     meta,
     eye,
     photoHour: hourOf(light, meta),
@@ -234,6 +244,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
       fitSize();
     }
     draw(dt);
+    world.tick?.(dt);
   });
   return world;
 }

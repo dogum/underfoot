@@ -14,6 +14,7 @@ import { species } from '../src/species';
 import { errors, fit } from '../src/terrain';
 import { inMemory, openTiff, readWindow } from '../src/tiff';
 import { crowns, sunAt } from '../src/trees';
+import { banks, levels } from '../view/hear';
 
 const grid = (n: number, d: number, z: (x: number, y: number) => number): Grid => {
   const h = ((n - 1) * d) / 2,
@@ -298,5 +299,39 @@ describe('requests', () => {
       ),
     );
     expect([most, done, now]).toEqual([6, 30, 0]);
+  });
+});
+
+describe('what there is to hear', () => {
+  const quiet = { hour: 12, above: 1.7, water: [], conifers: 0, broadleaf: 0, road: Infinity, town: 0 },
+    at = (d: number, drop = 0.4) => [{ x: d, z: 0, d, drop }];
+  it('hears a river louder the closer it is, and a steep one over a slow one', () => {
+    const l = (d: number, drop?: number) => levels({ ...quiet, water: at(d, drop) }).water[0];
+    expect(l(5)).toBeGreaterThan(l(40) * 2);
+    expect(l(40)).toBeGreaterThan(l(200) * 2);
+    expect(l(20, 1)).toBeGreaterThan(l(20, 0) * 2);
+  });
+  it('has birds by day, most at dawn, and crickets after sunset', () => {
+    const wood = { ...quiet, conifers: 40 },
+      l = (hour: number) => levels({ ...wood, hour });
+    expect(l(6.4).birds).toBeGreaterThan(l(13).birds);
+    expect(l(13).birds).toBeGreaterThan(0);
+    expect(l(13).crickets).toBe(0);
+    expect(l(20).crickets).toBeGreaterThan(0.5);
+    expect(l(20).birds).toBe(0);
+  });
+  it('leaves the ground behind from the air', () => {
+    const up = levels({ ...quiet, above: 600, conifers: 40, water: at(10) }),
+      down = levels({ ...quiet, conifers: 40, water: at(10) });
+    expect(up.water[0]).toBeLessThan(down.water[0] / 50);
+    expect(up.birds).toBe(0);
+    expect(up.wind).toBeGreaterThan(down.wind);
+  });
+  it('places a river on both sides of someone standing on its bank', () => {
+    const line = Array.from({ length: 81 }, (_, i) => ({ x: (i - 40) * 5, z: 8, d: 0, drop: 0 })),
+      b = banks(line, 0, 0);
+    expect(b[0].d).toBeCloseTo(8, 0);
+    expect(b.length).toBe(3);
+    expect(Math.sign(b[1].x)).toBe(-Math.sign(b[2].x));
   });
 });

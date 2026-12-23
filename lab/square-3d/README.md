@@ -30,6 +30,9 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 3. `src/terrain.ts` fits triangles to the ground, finer beside roads and buildings. Lost relief goes into a normal map.
 4. `src/town.ts`, `src/woods.ts` and `src/land.ts` turn it all into geometry, and `src/glb.ts` writes one `.glb`.
 5. `view/` draws it: the photo with its own daylight divided out so any hour can light it, cards for near trees, pictures of those trees for far ones, sky, shadows and haze.
+5. `view/hear.ts` and `view/ears.ts` work out what there is to hear at a spot: how far the water is and how fast it falls, how many trees stand around and of which kind, roads, houses, the hour. `view/sound.ts` makes it from filtered noise and sine waves, so there are no recordings to download. It is off until the Sound button is pressed.
+
+`shots.mjs`, `clips.mjs` and `try.mjs` take pictures, record sound and click through everything in a real browser.
 
 ## Limits
 
@@ -39,6 +42,7 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 - Building heights are guessed from the footprint when nobody recorded one. Walls and windows are always invented.
 - Cliffs come from a photo taken from above, so each pixel is stretched down the wall and grain fills it in.
 - From the air it looks close to a photo. At eye level it looks like a good game: the photo is 0.6 m a pixel, and grass and bark are drawn.
+- The birds and owls are invented songs, not the species that live there.
 - Bridges are plain decks. Overhangs, tunnels and arches don't exist in a height map.
 - The river is flat colour and ripples over the photo. Water outside the square is only the photo.
 - The NLCD server drops requests at times. The build retries, then guesses species from the photo and says so under Sources.
