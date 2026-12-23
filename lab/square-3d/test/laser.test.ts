@@ -359,6 +359,7 @@ describe('old piers in a river', () => {
           : Math.abs(x - 70) < 3 && Math.abs(y) < 6
             ? 9
             : 0;
+  const photo = (x: number, y: number) => (hard(x, y) > 0 ? [128, 128, 115] : [50, 75, 75]);
   it('are told from trees, and from piers with a bridge on them', () => {
     const r = ruins(
       100,
@@ -366,11 +367,24 @@ describe('old piers in a river', () => {
       hard,
       wet,
       x => Math.abs(x - 70) < 8,
+      photo,
     );
     expect(r).toHaveLength(1);
     expect(r[0].o.cx).toBeCloseTo(20, 0);
     expect(r[0].top).toBeCloseTo(9, 1);
     expect(r[0].o.l).toBeCloseTo(6, 0);
+  });
+  it('are left out when the photo shows only water, as when a boat has sailed', () => {
+    expect(
+      ruins(
+        100,
+        () => 0,
+        hard,
+        wet,
+        x => Math.abs(x - 70) < 8,
+        () => [50, 75, 75],
+      ),
+    ).toHaveLength(0);
   });
   it('are not looked for on land', () => {
     expect(
@@ -380,6 +394,7 @@ describe('old piers in a river', () => {
         hard,
         () => false,
         () => false,
+        photo,
       ),
     ).toHaveLength(0);
   });

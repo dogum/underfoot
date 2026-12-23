@@ -22,6 +22,8 @@ export function ruins(
   wet: (x: number, y: number) => boolean,
   /** buildings, and bridges that still stand */
   taken: (x: number, y: number) => boolean,
+  /** colour in the photo, 0 to 255, averaged over a radius */
+  rgb: (x: number, y: number, r: number) => number[],
 ): Ruin[] {
   const n = Math.floor(half * 2),
     X = (c: number) => c + 0.5 - half,
@@ -84,13 +86,19 @@ export function ruins(
     if (o.l > 16 || mine.length < o.l * o.w * 4 * 0.45) continue;
     /* water nearly all the way round */
     let round = 0;
+    const river = [0, 0, 0];
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * 2 * Math.PI,
         x = o.cx + Math.cos(a) * (o.l + 7),
         y = o.cy + Math.sin(a) * (o.l + 7);
-      if (wet(x, y)) round++;
+      if (!wet(x, y)) continue;
+      round++;
+      rgb(x, y, 1).forEach((v, c) => (river[c] += v));
     }
-    if (round >= 12 && mid - up(o.cx, o.cy) > 2.8) out.push({ o, top: mid });
+    if (round < 12 || mid - up(o.cx, o.cy) <= 2.8) continue;
+    /* the photo is from another year: stone is still there, a boat has sailed */
+    const seen = rgb(o.cx, o.cy, Math.max(1, o.w * 0.7));
+    if (Math.hypot(...river.map((v, c) => seen[c] - v / round)) > 13) out.push({ o, top: mid });
   }
   return out;
 }
@@ -104,7 +112,7 @@ export function spanned(roads: Road[]) {
     for (let i = 2; i < r.line.length; i += 2) {
       const [x0, y0, x1, y1] = r.line.slice(i - 2, i + 2),
         n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3) || 1,
-        w = r.width / 2 + 4;
+        w = r.width / 2 + 5;
       for (let k = 0; k <= n; k++)
         for (let a = -w; a <= w; a += 3)
           for (let b = -w; b <= w; b += 3)

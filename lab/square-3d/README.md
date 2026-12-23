@@ -52,7 +52,7 @@ Some surveys are not in the AWS archive, Yosemite's among them. USGS has those a
 - From the air it looks close to a photo. At eye level it looks like a good game: the photo is 0.6 m a pixel, and grass, ferns, stones, fallen needles and bark are drawn, not measured.
 - The birds and owls are invented songs, not the species that live there.
 - The laser looks down, so the line of an arch or a cable is measured, and hangers, bracing and piers are filled in by rule. Without lidar a bridge is a plain deck. Tunnels and overhangs are missing.
-- Old bridge piers are told from boulders by a level top and straight sides, at least 2.8 m high. Lower or narrower ones are left out.
+- Old bridge piers and mooring posts are told from boulders by a level top and straight sides, at least 2.8 m high, and have to show in the photo too. Lower or narrower ones are left out. A boat that was in the same place for both can pass for one: there's one like that off Lower Manhattan.
 - A bridge's paint is the nearest of four usual colours to what the photo shows, or grey when it shows none. Pittsburgh's Fort Duquesne Bridge is yellow and comes out grey.
 - Waterfalls always run, whatever the season. How wide they are is a guess from the size of the stream.
 - The river is flat colour and ripples over the photo. Water outside the square is only the photo.

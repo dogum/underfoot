@@ -114,6 +114,7 @@ export async function build(a: Ask): Promise<Built> {
           (x, y) => at(laser.H, laser.H.hard, x, y) - base,
           (x, y) => on(wet, x, y),
           (x, y) => on(built, x, y) || crossed(x, y),
+          (x, y, r) => look.rgb(x, y, r),
         )
       : [],
     stone = (x: number, y: number) =>
