@@ -201,6 +201,16 @@ export function leafMaterial(tex: Texture, kind: Kind): MeshStandardMaterial {
           /* small mipmaps thin a spray out: give the lost cover back */
           vec2 px_ = vMapUv * ${SHEET[kind]}.; float lod_ = max(0., .5 * log2(max(dot(dFdx(px_), dFdx(px_)), dot(dFdy(px_), dFdy(px_)))));
           diffuseColor.a = mix(leaf_.a * (1. + lod_ * ${kind === 'broadleaf' ? '.13' : '.28'}), 1., bark_);
+          ${
+            kind === 'broadleaf'
+              ? `/* from further off the small mipmaps are one even grey, and a card would be a solid patch: cut it into clumps of leaves */
+          float blur_ = smoothstep(1.2, 3.2, lod_) * (1. - bark_);
+          vec2 cl_ = vMapUv + vRound.w * 7.3;
+          float clump = vn(cl_ * 11.) * .6 + vn(cl_ * 23. + 5.) * .4;
+          diffuseColor.a = mix(diffuseColor.a, leaf_.a * .8 + (clump - .5) * 1.5, blur_);
+          leaf_.rgb *= 1. + blur_ * (clump - .5) * .9;`
+              : ''
+          }
           diffuseColor.rgb *= mix(leaf_.rgb * 2.1, vec3(1.), bark_);`,
         )
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + bark(kind))

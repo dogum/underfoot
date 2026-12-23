@@ -28,7 +28,7 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 
 1. `src/sources.ts` reads each source for the square and puts it on one grid in metres (`src/frame.ts`).
 2. `src/cloud.ts` picks the lidar surveys that cover the square, newest first, and reads their points in four threads into two height pictures (`src/lidar.ts`): the highest thing the laser touched, and the highest thing it couldn't get through. Without a survey the steps below fall back to the map and the canopy heights.
-3. `src/roofs.ts` finds the flat pieces of each roof in the second picture, `src/borders.ts` and `src/outline.ts` trace each piece as a clean polygon, and `src/shell.ts` puts walls between them. `src/spans.ts` finds bridge decks and the steel over them, `src/steel.ts` fills in what hangs from it, and `src/crossings.ts` reads the paint off the photo.
+3. `src/roofs.ts` finds the flat pieces of each roof in the second picture, `src/borders.ts` and `src/outline.ts` trace each piece as a clean polygon, and `src/shell.ts` puts walls between them. `src/spans.ts` finds bridge decks and the steel over them, `src/ruins.ts` finds old piers left in a river when their bridge is gone, `src/steel.ts` fills in what hangs from it, and `src/crossings.ts` reads the paint off the photo.
 4. `src/trees.ts` finds crowns, and `src/grove.ts` keeps the ones that are green and stand on ground a tree can hold. The sun's place comes from the shadows. `src/species.ts` splits conifers from broadleaf.
 5. `src/relight.ts` takes the morning's shadows out of the photo, and bridges and boats off wide rivers. `src/streams.ts` lays streams in their beds and finds the waterfalls.
 6. `src/terrain.ts` fits triangles to the ground, finer beside roads and buildings. Lost relief goes into a normal map.
@@ -52,6 +52,7 @@ Some surveys are not in the AWS archive, Yosemite's among them. USGS has those a
 - From the air it looks close to a photo. At eye level it looks like a good game: the photo is 0.6 m a pixel, and grass, ferns, stones, fallen needles and bark are drawn, not measured.
 - The birds and owls are invented songs, not the species that live there.
 - The laser looks down, so the line of an arch or a cable is measured, and hangers, bracing and piers are filled in by rule. Without lidar a bridge is a plain deck. Tunnels and overhangs are missing.
+- Old bridge piers are told from boulders by a level top and straight sides, at least 2.8 m high. Lower or narrower ones are left out.
 - A bridge's paint is the nearest of four usual colours to what the photo shows, or grey when it shows none. Pittsburgh's Fort Duquesne Bridge is yellow and comes out grey.
 - Waterfalls always run, whatever the season. How wide they are is a guess from the size of the stream.
 - The river is flat colour and ripples over the photo. Water outside the square is only the photo.

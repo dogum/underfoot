@@ -152,14 +152,12 @@ export function grove(
   const raw = all.filter(t => Math.abs(t.x) < half - 1 && Math.abs(t.y) < half - 1),
     kept = raw.filter(t => {
       const g = look.green(t.x, t.y, laser ? 2 : 1.2);
-      /* a crown may lean out over the bank; one with water all round it is a rock or a riffle */
-      const afloat = [
-        [0, 0],
-        [4, 0],
-        [-4, 0],
-        [0, 4],
-        [0, -4],
-      ].every(([p, q]) => mask.wet(t.x + p, t.y + q));
+      /* a crown may lean out over the bank; one well out in the water, or on a dot of land in it, is a pier, a rock or a riffle */
+      const ring = (r: number) =>
+          [0, 1, 2, 3, 4, 5, 6, 7].every(k =>
+            mask.wet(t.x + r * Math.cos((k * Math.PI) / 4), t.y + r * Math.sin((k * Math.PI) / 4)),
+          ),
+        afloat = (mask.wet(t.x, t.y) && ring(4)) || ring(7);
       return (
         !afloat &&
         g > (laser ? 0.05 : 0.02) &&

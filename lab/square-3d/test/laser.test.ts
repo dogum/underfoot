@@ -7,6 +7,7 @@ import { at, blank, choose, drop, flown, mend, patch, settle } from '../src/lida
 import { clear, lift, offshore, shadeMap } from '../src/relight';
 import { pieces } from '../src/outline';
 import { area, survey } from '../src/roofs';
+import { ruins } from '../src/ruins';
 import { shell } from '../src/shell';
 import { deck, join, ribs, shapeOf, unkink } from '../src/spans';
 import { course, drops, water } from '../src/streams';
@@ -343,5 +344,43 @@ describe('roof outlines', () => {
     }, 0);
     expect(roof).toBeGreaterThan(1800 - 192 - 60);
     expect(roof).toBeLessThan(1800 - 192 + 60);
+  });
+});
+
+describe('old piers in a river', () => {
+  /* a river 100 m wide running east; a stone block, a tree on a bar, and a pier of a bridge that still stands */
+  const wet = (_: number, y: number) => Math.abs(y) < 50,
+    near = (x: number, y: number, r: number) => Math.hypot(x, y) < r,
+    hard = (x: number, y: number) =>
+      Math.abs(x - 20) < 3 && Math.abs(y) < 6
+        ? 9
+        : near(x + 40, y, 6)
+          ? 3 + 4 * Math.abs(Math.sin(x * 9.1 + y * 5.7))
+          : Math.abs(x - 70) < 3 && Math.abs(y) < 6
+            ? 9
+            : 0;
+  it('are told from trees, and from piers with a bridge on them', () => {
+    const r = ruins(
+      100,
+      () => 0,
+      hard,
+      wet,
+      x => Math.abs(x - 70) < 8,
+    );
+    expect(r).toHaveLength(1);
+    expect(r[0].o.cx).toBeCloseTo(20, 0);
+    expect(r[0].top).toBeCloseTo(9, 1);
+    expect(r[0].o.l).toBeCloseTo(6, 0);
+  });
+  it('are not looked for on land', () => {
+    expect(
+      ruins(
+        100,
+        () => 0,
+        hard,
+        () => false,
+        () => false,
+      ),
+    ).toHaveLength(0);
   });
 });

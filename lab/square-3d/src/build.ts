@@ -9,6 +9,8 @@ import { grove, shaded } from './grove';
 import { addGround } from './land';
 import { addTown } from './town';
 import { addWoods } from './woods';
+import { ruins, spanned, stand as masonry } from './ruins';
+import { soup } from './solids';
 import { lidar } from './cloud';
 import { at } from './lidar';
 import { credits } from './meta';
@@ -103,7 +105,20 @@ export async function build(a: Ask): Promise<Built> {
         Math.min(2047, Math.max(0, (((half - y) / a.size) * 2048) | 0)) * 2048 +
           Math.min(2047, Math.max(0, (((x + half) / a.size) * 2048) | 0))
       ];
-  const cover = await covered;
+  const cover = await covered,
+    crossed = spanned(map.roads),
+    old = laser
+      ? ruins(
+          half,
+          up,
+          (x, y) => at(laser.H, laser.H.hard, x, y) - base,
+          (x, y) => on(wet, x, y),
+          (x, y) => on(built, x, y) || crossed(x, y),
+        )
+      : [],
+    stone = (x: number, y: number) =>
+      old.some(({ o }) => Math.abs(x - o.cx) < o.l + 3 && Math.abs(y - o.cy) < o.l + 3);
+  if (old.length) say(`water: ${old.length} old piers standing in it`);
   const {
     kept,
     found,
@@ -116,7 +131,7 @@ export async function build(a: Ask): Promise<Built> {
     pic,
     look,
     up,
-    { built: (x, y) => on(built, x, y), wet: (x, y) => on(wet, x, y) },
+    { built: (x, y) => on(built, x, y) || stone(x, y), wet: (x, y) => on(wet, x, y) },
     laser && { H: laser.H, at, ground: (x, y) => sample(G, x, y) },
     leafy(cover),
   );
@@ -227,6 +242,11 @@ export async function build(a: Ask): Promise<Built> {
     (x, y) => on(wet, x, y),
     say,
   );
+  if (old.length) {
+    const s = soup();
+    for (const r of old) masonry(s, r, up);
+    triangles += addSoup(glb, 'ruins', s, matte(0.95));
+  }
   const running = water(map.streams, up, (x, y) => on(wet, x, y));
   triangles += addSoup(glb, 'streams', running.bed, matte(0.2));
   triangles += addSoup(glb, 'falls', running.air, { ...matte(1), alphaMode: 'BLEND' });
