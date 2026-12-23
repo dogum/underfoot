@@ -20,7 +20,7 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 | Conifer or broadleaf | USGS NLCD 2021, then near-infrared within each class | |
 | Buildings | FEMA USA Structures, OpenStreetMap | outlines; heights where recorded |
 | Roads, trails, bridges, water | OpenStreetMap through OpenFreeMap | |
-| Just outside the square | 3DEP, NAIP, OpenStreetMap water | a sharp belt out to twice the square's width |
+| Just outside the square | 3DEP, NAIP, OpenStreetMap water, canopy heights | a sharp belt out to twice the square's width, with trees for the first 700 m |
 | Country to the horizon | 3DEP and NAIP, coarser | out to 16 times the square's width |
 
 ## How it works

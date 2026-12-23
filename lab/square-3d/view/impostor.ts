@@ -26,7 +26,12 @@ export interface Impostor {
   geometry: BufferGeometry;
   material: MeshStandardMaterial;
 }
-/** pictures of a tree from 0, 30, 60 and 90° up, two trees each, colour in one sheet and shape in another */
+/**
+ * Pictures of a tree from 0, 30, 60 and 90° up, two trees each, colour in one
+ * sheet and shape in another. A flat picture can't shade itself leaf by leaf,
+ * so its colour is scaled to match leafy trees seen in the same light: measured
+ * over twelve views, and checked by try.mjs.
+ */
 export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture, style: number): Impostor {
   const S = 256,
     COLS = 4,
@@ -75,12 +80,13 @@ export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture, style: numb
   scene.add(new AmbientLight(0xffffff, 1));
   r.shadowMap.enabled = false;
   r.autoClear = false;
-  for (const [rt, mat, clear] of [
-    [colour, look, kind === 'conifer' ? 0x3a3a3a : 0x484848],
-    [shape, turn, 0x8080ff],
+  for (const [rt, mat] of [
+    [colour, look],
+    [shape, turn],
   ] as const) {
     r.setRenderTarget(rt);
-    r.setClearColor(clear, 0);
+    /* black and empty: what's drawn is divided by how much of a pixel it covers, so nothing else may be in there */
+    r.setClearColor(0x000000, 0);
     r.clear();
     for (let row = 0; row < ROWS; row++) {
       const m = new Mesh(cards(kind, true, style, 3 + row * 4), mat);
@@ -119,6 +125,7 @@ export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture, style: numb
     side: DoubleSide,
     alphaTest: 0.3,
   });
+  m.defines = { ...m.defines, PLACED: '' };
   withAir(
     m,
     s => {
@@ -148,9 +155,12 @@ export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture, style: numb
         )
         .replace(
           '#include <project_vertex>',
-          'vec4 mvPosition = viewMatrix * vec4(world_, 1.); gl_Position = projectionMatrix * mvPosition; vW = world_;',
+          'vec4 mvPosition = viewMatrix * vec4(world_, 1.); gl_Position = projectionMatrix * mvPosition;',
         )
-        .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(world_, 1.);');
+        .replace(
+          '#include <worldpos_vertex>',
+          '/* shade falls on the side that faces the eye, not on the middle of the tree */\nvec4 worldPosition = vec4(world_ + vT * rad * .9, 1.);',
+        );
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <clipping_planes_pars_fragment>',
@@ -162,16 +172,16 @@ export function impostor(r: WebGLRenderer, kind: Kind, tex: Texture, style: numb
           vec2 px_ = vMapUv * vec2(1024., 512.); float lod_ = max(0., .5 * log2(max(dot(dFdx(px_), dFdx(px_)), dot(dFdy(px_), dFdy(px_)))));
           diffuseColor.a = leaf_.a * (1. + lod_ * .3);
           float bark_ = 0.;
-          diffuseColor.rgb = leaf_.rgb * 2. / max(leaf_.a, .2);`,
+          diffuseColor.rgb = leaf_.rgb * ${kind === 'conifer' ? '1.96' : '1.48'} / max(leaf_.a, .02);`,
         )
         .replace(
           '#include <normal_fragment_begin>',
-          'vec4 s_ = texture2D(uShape, vMapUv); vec3 q_ = s_.xyz / max(s_.a, .2) * 2. - 1.; vec3 normal = normalize((viewMatrix * vec4(vR * q_.x + vU * q_.y + vT * q_.z + vec3(0., .15, 0.), 0.)).xyz); vec3 nonPerturbedNormal = normal;',
+          'vec4 s_ = texture2D(uShape, vMapUv); vec3 q_ = s_.xyz / max(s_.a, .02) * 2. - 1.; vec3 normal = normalize((viewMatrix * vec4(vR * q_.x + vU * q_.y + vT * q_.z + vec3(0., .15, 0.), 0.)).xyz); vec3 nonPerturbedNormal = normal;',
         )
         .replace('#include <lights_physical_fragment>', DULL)
         .replace('#include <opaque_fragment>', THROUGH);
     },
-    'far-tree',
+    'far-tree-' + kind,
   );
   return { geometry: new PlaneGeometry(2, 2), material: m };
 }

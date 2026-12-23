@@ -117,6 +117,45 @@ const lum = async () =>
     x.drawImage(document.querySelector('#c'), 0, 0, 64, 36);
     return x.getImageData(0, 0, 64, 36).data.reduce((s, v) => s + v, 0);
   });
+/* the same trees with all their leaves and as flat pictures, over the pixels both cover */
+const twins = await p.evaluate(() => {
+  const w = window.world,
+    s = w.meta.size,
+    grab = (trees, middle) => {
+      w.layer('trees', trees);
+      w.detail(0, middle);
+      w.frame();
+      const g = document.createElement('canvas');
+      g.width = 480;
+      g.height = 285;
+      const x = g.getContext('2d');
+      x.drawImage(document.querySelector('#c'), 0, 0, 480, 285);
+      return x.getImageData(0, 0, 480, 285).data;
+    };
+  w.eye.place([-s * 0.35, w.height(-s * 0.35, 0) + 90, 0], [s * 0.1, w.height(s * 0.1, 0), 0]);
+  const [bare, leafy, flat] = [grab(false, 0), grab(true, 9999), grab(true, 0)],
+    sum = [
+      [0, 0, 0],
+      [0, 0, 0],
+    ];
+  let n = 0;
+  for (let i = 0; i < bare.length; i += 4) {
+    const far = a => [0, 1, 2].reduce((q, k) => q + Math.abs(a[i + k] - bare[i + k]), 0) > 24;
+    if (!far(leafy) || !far(flat)) continue;
+    n++;
+    [leafy, flat].forEach((a, j) => [0, 1, 2].forEach(k => (sum[j][k] += (a[i + k] / 255) ** 2.2)));
+  }
+  w.layer('trees', true);
+  w.detail(95, 420);
+  w.eye.home();
+  w.frame();
+  const [a, b] = sum;
+  return { n, light: b[1] / a[1], blue: b[2] / b[1] / (a[2] / a[1]) };
+});
+ok(
+  `far trees look like near ones (light ×${twins.light.toFixed(2)}, blue ×${twins.blue.toFixed(2)}, ${twins.n} pixels)`,
+  twins.n > 500 && Math.abs(Math.log(twins.light)) < 0.3 && twins.blue < 1.25,
+);
 for (const l of ['trees', 'built', 'photo']) {
   const one = await lum();
   await p.locator(`[data-layer=${l}]`).click();
@@ -134,20 +173,32 @@ ok('sun slider sets the hour', (await p.locator('#hourv').textContent()) === '19
 ok('silent until asked', await p.evaluate(() => !window.soundscape));
 await p.locator('#sound').click();
 await p.waitForFunction(() => window.soundscape?.now, null, { timeout: 8000 }).catch(() => {});
+/* timed on the audio clock: a computer's output can take seconds to wake, and that wait isn't ours */
 const heard = await p.evaluate(async () => {
   const s = window.soundscape,
     a = s.ctx.createAnalyser(),
-    d = new Float32Array(2048);
+    d = new Float32Array(2048),
+    t0 = performance.now(),
+    c0 = s.ctx.currentTime;
   s.out.connect(a);
-  let top = 0;
-  for (let i = 0; i < 20; i++) {
+  let top = 0,
+    first = null,
+    wall = null;
+  while (performance.now() - t0 < 9000 && s.ctx.currentTime - c0 < 2) {
     await new Promise(r => setTimeout(r, 50));
     a.getFloatTimeDomainData(d);
     top = Math.max(top, Math.hypot(...d) / Math.sqrt(d.length));
+    if (top > 0.002 && first === null) {
+      first = s.ctx.currentTime - c0;
+      wall = (performance.now() - t0) / 1000;
+    }
   }
-  return top;
+  return { top, first, wall };
 });
-ok(`Sound button makes sound (level ${heard.toFixed(3)})`, heard > 0.002);
+ok(
+  `Sound button makes sound (level ${heard.top.toFixed(3)}, after ${heard.first?.toFixed(2)} s of audio, ${heard.wall?.toFixed(2)} s by the wall)`,
+  heard.first !== null && heard.first < 1,
+);
 /* a car due in 0.6 s must be silent until then: this once came out as a thump */
 const early = await p.evaluate(async () => {
   const c = new OfflineAudioContext(2, 88200, 44100),

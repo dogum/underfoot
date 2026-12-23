@@ -1,6 +1,5 @@
 /** Every tree into the scene: one shape per kind, and a place, size, turn and colour for each. */
 import type { Glb } from './glb';
-import type { reader } from './pictures';
 import { treeShape } from './shapes';
 import type { Kind } from './shapes';
 import { leafColour } from './species';
@@ -11,7 +10,8 @@ export function addWoods(
   glb: Glb,
   kept: Crown[],
   kind: Kind[],
-  look: ReturnType<typeof reader>,
+  /** the photo's colour there */
+  rgb: (x: number, y: number, r: number) => number[],
   up: (x: number, y: number) => number,
 ): number {
   let triangles = 0;
@@ -39,7 +39,7 @@ export function addWoods(
       const wide =
         k === 'broadleaf' ? Math.max(t.r, t.h * 0.3) : Math.min(Math.max(t.r, t.h * 0.1), t.h * 0.3);
       size.set([wide, t.h, wide], j * 3);
-      tint.set(leafColour(look.rgb(t.x, t.y, Math.min(2.4, t.r * 0.7)), k, q), j * 3);
+      tint.set(leafColour(rgb(t.x, t.y, Math.min(2.4, t.r * 0.7)), k, q), j * 3);
     });
     const c = new Uint8Array(s.col.length * 4).fill(255);
     s.col.forEach((v, i) => c.set(v > 1.5 ? [90, 70, 52] : [v * 255, v * 255, v * 255], i * 4));

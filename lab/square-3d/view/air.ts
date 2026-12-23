@@ -21,7 +21,8 @@ export function withAir(m: Material, more?: Patch, key = '') {
         '#include <project_vertex>',
         `#include <project_vertex>
         vec4 wp_ = vec4(transformed, 1.);
-        #ifdef USE_INSTANCING
+        /* PLACED: the shader has put each one where it stands already */
+        #if defined(USE_INSTANCING) && !defined(PLACED)
           wp_ = instanceMatrix * wp_;
         #endif
         vW = (modelMatrix * wp_).xyz;`,

@@ -30,6 +30,12 @@ const [slug = 'yosemite-valley', out = 'lab/square-3d/out/shots', ...only] = pro
       w.eye.pitch = 0.2;
       w.eye.step(0);
     },
+    /* low over the square's eastern edge, looking out */
+    edge: w => {
+      const h = w.meta.size / 2,
+        y = w.height(h - 60, 0) + 70;
+      w.eye.place([h - 330, y, 60], [h + 400, y - 110, -60]);
+    },
     /* on foot where the trees are thickest within 400 m, looking the way the sun shines */
     woods: w => {
       let best = [0, 0, -1];
@@ -51,6 +57,7 @@ const [slug = 'yosemite-valley', out = 'lab/square-3d/out/shots', ...only] = pro
       ? ANY
       : {
           woods: ANY.woods,
+          edge: ANY.edge,
           over: w => w.eye.home(),
           low: w => w.eye.place([-900, 260, 900], [150, 20, 150]),
           meadow: w => w.eye.stand(150, 150, 0.35, 0.12),

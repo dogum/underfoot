@@ -44,6 +44,8 @@ export interface World {
   tone(kind: 'agx' | 'aces' | 'neutral', exposure: number): void;
   /** the ground's height at a point, metres over the square's lowest */
   height(x: number, z: number): number;
+  /** how far out trees keep their leaves; for measuring near against far */
+  detail(near: number, middle: number): void;
   trunk(x: number, z: number): { d: number } | null;
   /** draw one frame now and wait for the GPU, for pictures */
   frame(): void;
@@ -168,6 +170,8 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
       }
     return [best.x, best.z];
   };
+  /* how far out trees are drawn with all their leaves, then with fewer, metres; past that they're pictures */
+  const LOD: [number, number] = [95, 420];
   let fps = 60,
     dpr = Math.min(devicePixelRatio, 2),
     slow = 0;
@@ -176,7 +180,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
     r.setSize(innerWidth, innerHeight, false);
     eye.cam.aspect = innerWidth / innerHeight;
     eye.cam.updateProjectionMatrix();
-    forest.update(eye.cam, 95, 420, true);
+    forest.update(eye.cam, ...LOD, true);
   };
   addEventListener('resize', fitSize);
   const draw = (dt: number) => {
@@ -190,7 +194,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
       c.updateProjectionMatrix();
     }
     c.updateMatrixWorld();
-    forest.update(c, 95, 420);
+    forest.update(c, ...LOD);
     lawn.visible = up < 45 && GROUND.uPhoto.value > 0;
     /* shadows cover what the eye is on: a street's worth up close, the whole square from above */
     const t =
@@ -239,6 +243,11 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
     },
     height: h,
     trunk: (x, z) => forest.trunk(x, z),
+    detail(near, middle) {
+      LOD[0] = near;
+      LOD[1] = middle;
+      forest.update(eye.cam, near, middle, true);
+    },
     frame() {
       draw(0);
       draw(0);

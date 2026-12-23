@@ -14,6 +14,7 @@ import { species } from '../src/species';
 import { errors, fit } from '../src/terrain';
 import { inMemory, openTiff, readWindow } from '../src/tiff';
 import { crowns, sunAt } from '../src/trees';
+import { past, ringed } from '../src/belt';
 import { cards, STYLES } from '../view/crowns';
 import { banks, levels } from '../view/hear';
 
@@ -334,6 +335,34 @@ describe('what there is to hear', () => {
     expect(b[0].d).toBeCloseTo(8, 0);
     expect(b.length).toBe(3);
     expect(Math.sign(b[1].x)).toBe(-Math.sign(b[2].x));
+  });
+});
+
+describe('trees past the edge', () => {
+  const all = Array.from({ length: 160 * 160 }, (_, i) => ({
+    x: ((i % 160) - 79.5) * 10,
+    y: (Math.floor(i / 160) - 79.5) * 10,
+    h: 10,
+    r: 2,
+  }));
+  it('leave the square alone, stop at the band and thin out towards it', () => {
+    const out = ringed(all, 300, 400),
+      share = (a: number, b: number) => {
+        const within = (t: { x: number; y: number }) => past(300, t) >= a && past(300, t) < b;
+        return out.filter(within).length / all.filter(within).length;
+      };
+    expect(Math.min(...out.map(t => past(300, t)))).toBeGreaterThanOrEqual(-1);
+    expect(Math.max(...out.map(t => past(300, t)))).toBeLessThan(400);
+    expect(share(0, 230)).toBe(1);
+    expect(share(300, 340)).toBeLessThan(0.75);
+    expect(share(360, 400)).toBeLessThan(0.25);
+    expect(ringed(all, 300, 400)).toEqual(out);
+  });
+  it('keep the nearest when there are too many', () => {
+    const out = ringed(all, 300, 400, 3000);
+    expect(out.length).toBeLessThanOrEqual(3000);
+    expect(out.some(t => past(300, t) < 10)).toBe(true);
+    expect(Math.max(...out.map(t => past(300, t)))).toBeLessThan(200);
   });
 });
 

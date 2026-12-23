@@ -1,5 +1,6 @@
 /** A square of the map to one .glb: reads every source, turns each into geometry, and says what it found. */
 import { nlcdAt } from '../../../src/data/nlcdgrid';
+import { belt, past } from './belt';
 import { features, fill, waters } from './features';
 import { frame, sample } from './frame';
 import type { Grid } from './frame';
@@ -42,6 +43,8 @@ export interface Meta {
   sun: { azimuth: number; elevation: number; measured: boolean };
   counts: {
     trees: number;
+    /** and past its edge, where they carry the woods on */
+    outside: number;
     conifers: number;
     buildings: number;
     /** buildings whose height nobody recorded */
@@ -313,7 +316,37 @@ export async function build(a: Ask): Promise<Built> {
 
   /* --- buildings, roads and trees --- */
   triangles += addTown(glb, map, look, up, a.size, photoTex);
-  triangles += addWoods(glb, kept, kind, look, up);
+  const near1 = rings[0]?.half === a.size ? rings[0] : null,
+    wide = near1 && reader(near1.p, near1.half * 2),
+    more = near1
+      ? await belt(f, near1, wide!, off).catch(
+          e => (say(`trees past the edge missing: ${(e as Error).message}`), []),
+        )
+      : [];
+  if (more.length) {
+    const g = await landCover(a.lat, a.lon, half + 750);
+    kind.push(
+      ...species(
+        more,
+        stand(
+          more,
+          more.map(t => wide!.nir(t.x, t.y, 2)),
+          12,
+        ),
+        more.map(t => nlcdAt(g, ...f.toLatLon(t.x, t.y)).code),
+      ),
+    );
+    say(`trees: ${more.length.toLocaleString('en')} more past the edge`);
+  }
+  const inside = (x: number, y: number) => past(half, { x, y }) < -1;
+  triangles += addWoods(
+    glb,
+    [...kept, ...more],
+    kind,
+    (x, y, r) => (inside(x, y) ? look : wide!).rgb(x, y, r),
+    /* ground out there is coarser, so a trunk goes deeper */
+    (x, y) => (inside(x, y) ? up(x, y) : sample(near1!.g, x, y) - base - 0.6),
+  );
   const meta: Meta = {
     name: a.name ?? `${a.lat.toFixed(4)}, ${a.lon.toFixed(4)}`,
     lat: a.lat,
@@ -328,7 +361,8 @@ export async function build(a: Ask): Promise<Built> {
         : { azimuth: 125, elevation: 42, measured: false },
     counts: {
       trees: kept.length,
-      conifers: kind.filter(k => k === 'conifer').length,
+      outside: more.length,
+      conifers: kind.slice(0, kept.length).filter(k => k === 'conifer').length,
       buildings: map.buildings.length,
       guessed: map.buildings.filter(b => b.height == null).length,
       roads: map.roads.filter(r => r.cls !== 'path').length,
