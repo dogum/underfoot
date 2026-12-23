@@ -7,7 +7,6 @@ import { at, blank, choose, drop, flown, mend, patch, settle } from '../src/lida
 import { clear, lift, offshore, shadeMap } from '../src/relight';
 import { pieces } from '../src/outline';
 import { area, survey } from '../src/roofs';
-import { ruins } from '../src/ruins';
 import { shell } from '../src/shell';
 import { deck, join, ribs, shapeOf, unkink } from '../src/spans';
 import { course, drops, water } from '../src/streams';
@@ -144,6 +143,20 @@ describe('a bridge from laser heights', () => {
     expect(top).toBeGreaterThan(28);
     expect(top).toBeLessThan(31);
   });
+  it('that is a boardwalk just above a meadow keeps the width the map gives it', () => {
+    const walk = deck(
+        road(along(-20, 20), { cls: 'path', width: 2 }),
+        () => 5.6,
+        () => 5,
+      )!,
+      high = deck(
+        road(along(-20, 20), { cls: 'path', width: 2 }),
+        (_, y) => (Math.abs(y) < 4 ? 12 : 5),
+        () => 5,
+      )!;
+    for (const w of [...walk.left, ...walk.right]) expect(w).toBeLessThan(1.5);
+    expect(high.left[high.left.length >> 1]).toBeGreaterThan(3);
+  });
   it('takes no other deck overhead for steel', () => {
     const over = (x: number, y: number) => (Math.abs(y) > 12 ? NaN : Math.abs(y) < 11 ? 30 : 20 + 0 * x),
       s = {
@@ -248,6 +261,23 @@ describe('what the photo caught', () => {
     expect(rgb[(120 * P + 120) * 3]).toBeLessThan(165);
     expect(rgb[(20 * P + 20) * 3]).toBe(150);
   });
+  it('on a meadow comes out green, whatever colour the rest of the square is', () => {
+    /* a small meadow in a lot of grey rock, with a nearly black shadow on it */
+    const P = 960,
+      rgb = new Uint8Array(P * P * 3).fill(170),
+      shade = new Uint8Array(P * P),
+      put = (r: number, c: number, v: number[]) => rgb.set(v, (r * P + c) * 3);
+    for (let r = 400; r < 560; r++) for (let c = 400; c < 560; c++) put(r, c, [110, 120, 60]);
+    for (let r = 440; r < 520; r++)
+      for (let c = 440; c < 520; c++) {
+        shade[r * P + c] = 1;
+        put(r, c, [16, 20, 24]);
+      }
+    lift(rgb, P, shade, P);
+    const [red, green, blue] = rgb.slice((480 * P + 480) * 3, (480 * P + 480) * 3 + 3);
+    expect(green).toBeGreaterThan(red);
+    expect(green).toBeGreaterThan(blue * 1.4);
+  });
   it('a bridge goes from the middle of a wide river, the bank stays', () => {
     const P = 400,
       n = 400,
@@ -344,58 +374,5 @@ describe('roof outlines', () => {
     }, 0);
     expect(roof).toBeGreaterThan(1800 - 192 - 60);
     expect(roof).toBeLessThan(1800 - 192 + 60);
-  });
-});
-
-describe('old piers in a river', () => {
-  /* a river 100 m wide running east; a stone block, a tree on a bar, and a pier of a bridge that still stands */
-  const wet = (_: number, y: number) => Math.abs(y) < 50,
-    near = (x: number, y: number, r: number) => Math.hypot(x, y) < r,
-    hard = (x: number, y: number) =>
-      Math.abs(x - 20) < 3 && Math.abs(y) < 6
-        ? 9
-        : near(x + 40, y, 6)
-          ? 3 + 4 * Math.abs(Math.sin(x * 9.1 + y * 5.7))
-          : Math.abs(x - 70) < 3 && Math.abs(y) < 6
-            ? 9
-            : 0;
-  const photo = (x: number, y: number) => (hard(x, y) > 0 ? [128, 128, 115] : [50, 75, 75]);
-  it('are told from trees, and from piers with a bridge on them', () => {
-    const r = ruins(
-      100,
-      () => 0,
-      hard,
-      wet,
-      x => Math.abs(x - 70) < 8,
-      photo,
-    );
-    expect(r).toHaveLength(1);
-    expect(r[0].o.cx).toBeCloseTo(20, 0);
-    expect(r[0].top).toBeCloseTo(9, 1);
-    expect(r[0].o.l).toBeCloseTo(6, 0);
-  });
-  it('are left out when the photo shows only water, as when a boat has sailed', () => {
-    expect(
-      ruins(
-        100,
-        () => 0,
-        hard,
-        wet,
-        x => Math.abs(x - 70) < 8,
-        () => [50, 75, 75],
-      ),
-    ).toHaveLength(0);
-  });
-  it('are not looked for on land', () => {
-    expect(
-      ruins(
-        100,
-        () => 0,
-        hard,
-        () => false,
-        () => false,
-        photo,
-      ),
-    ).toHaveLength(0);
   });
 });

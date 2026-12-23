@@ -111,13 +111,19 @@ export function deck(r: Road, hard: Height, ground: Height): Span | null {
   let last = raw.find(h => h === h)!;
   for (let i = 0; i < n; i++) raw[i] === raw[i] ? (last = raw[i]) : (raw[i] = last);
   const z = calm(raw, 9, 4).map((h, i) => Math.max(h, ground(l[i * 2], l[i * 2 + 1]))),
+    /* a boardwalk is as low as the meadow beside it, so its edges can't be measured: the map's width has to do */
+    low =
+      pick(
+        z.map((h, i) => h - ground(l[i * 2], l[i * 2 + 1])),
+        0.75,
+      ) < 1.6,
     side = (sign: number) =>
       calm(
         z.map((h, i) => {
           const [dx, dy] = way(l, i);
           let w = Math.max(1, r.width / 2 - 0.5),
             miss = 0;
-          for (let q = w; q < 13 && miss < 2; q += 0.5) {
+          for (let q = w; !low && q < 13 && miss < 2; q += 0.5) {
             const e = hard(l[i * 2] - dy * q * sign, l[i * 2 + 1] + dx * q * sign);
             /* a kerb or a rail is still deck; a drop, or steel, is its end */
             if (Math.abs(e - h) < 1.3) {

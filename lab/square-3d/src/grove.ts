@@ -10,7 +10,8 @@ import type { Crown } from './trees';
 
 /**
  * Height of what grows, on 1 m cells: from the laser where it has been, from
- * the canopy map elsewhere. Roofs and decks count as bare.
+ * the canopy map elsewhere. Roofs and decks count as bare. `flown` says which
+ * of the two a place got.
  */
 export function growth(
   half: number,
@@ -19,7 +20,7 @@ export function growth(
   look: typeof reading,
   ground: (x: number, y: number) => number,
   bare: (x: number, y: number) => boolean,
-): Grid<Float32Array> {
+): Grid<Float32Array> & { flown: (x: number, y: number) => boolean } {
   const n = Math.round(half * 2),
     v = new Float32Array(n * n),
     B = 16,
@@ -44,7 +45,9 @@ export function growth(
     for (let c = 0; c < n; c++)
       if (!been[((r / B) | 0) * m + ((c / B) | 0)])
         v[r * n + c] = sample(chm, c + 0.5 - half, half - r - 0.5);
-  return { w: n, h: n, d: 1, x0: -half + 0.5, y0: half - 0.5, v };
+  const block = (t: number) => Math.min(m - 1, Math.max(0, Math.floor(t / B))),
+    flown = (x: number, y: number) => !!been[block(half - y) * m + block(x + half)];
+  return { w: n, h: n, d: 1, x0: -half + 0.5, y0: half - 0.5, v, flown };
 }
 
 /**
@@ -123,7 +126,10 @@ export function grove(
     t.x += off.dx;
     t.y += off.dy;
   }
-  let all: Crown[],
+  /* where the photo shows them; a survey may stop halfway across the square */
+  const drawn = shine ? plant(shine, chm, own) : own;
+  let all = drawn,
+    flown = (_x: number, _y: number) => false,
     tall: Grid<ArrayLike<number>> = chm;
   if (laser) {
     const decks = new Set<number>(),
@@ -140,18 +146,22 @@ export function grove(
       mask.built(x, y + 1.5) ||
       mask.built(x, y - 1.5) ||
       decks.has(cell(x, y));
-    tall = growth(half, chm, laser.H, laser.at, laser.ground, bare);
+    const g = growth(half, chm, laser.H, laser.at, laser.ground, bare);
+    tall = g;
+    flown = g.flown;
     /* laser crowns stand where they were measured, and are as wide as they were measured */
-    all = leafy
+    const seen = leafy
       ? /* a broadleaf crown has many tops of its own, and the laser sees every one of them */
         crowns(blur(tall, 1), 3, z => Math.min(3.1, Math.max(1.3, 0.9 + 0.07 * z)))
       : crowns(tall);
-  } else all = shine ? plant(shine, chm, own) : own;
+    all = [...seen.filter(t => flown(t.x, t.y)), ...drawn.filter(t => !flown(t.x, t.y))];
+  }
   /* in a closed wood a crown reaches its neighbours' */
-  if (laser && leafy) for (const t of all) t.r = Math.max(t.r * 1.15, 1.1 + t.h * 0.135);
+  if (leafy) for (const t of all) if (flown(t.x, t.y)) t.r = Math.max(t.r * 1.15, 1.1 + t.h * 0.135);
   const raw = all.filter(t => Math.abs(t.x) < half - 1 && Math.abs(t.y) < half - 1),
     kept = raw.filter(t => {
-      const g = look.green(t.x, t.y, laser ? 2 : 1.2);
+      const by = flown(t.x, t.y),
+        g = look.green(t.x, t.y, by ? 2 : 1.2);
       /* a crown may lean out over the bank; one well out in the water, or on a dot of land in it, is a pier, a rock or a riffle */
       const ring = (r: number) =>
           [0, 1, 2, 3, 4, 5, 6, 7].every(k =>
@@ -160,7 +170,7 @@ export function grove(
         afloat = (mask.wet(t.x, t.y) && ring(4)) || ring(7);
       return (
         !afloat &&
-        g > (laser ? 0.05 : 0.02) &&
+        g > (by ? 0.05 : 0.02) &&
         slope(t.x, t.y) < (g > 0.15 ? 2.2 : 1.2) &&
         !(mask.built(t.x, t.y) && t.h < 12)
       );

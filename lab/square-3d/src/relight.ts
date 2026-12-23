@@ -81,11 +81,21 @@ export function lift(rgb: Uint8Array, P: number, shade: Uint8Array, n: number): 
     ),
     mean = [0, 1, 2].map(k => all.lit[k] / all.lit[3]),
     lum = (a: ArrayLike<number>, o = 0) => a[o] * 0.3 + a[o + 1] * 0.59 + a[o + 2] * 0.11,
-    around = new Float32Array(m * m);
+    around = new Float32Array(m * m * 3);
   for (let i = 0; i < m * m; i++) {
-    /* a block mostly in shade borrows from the whole square */
-    const w = Math.min(1, lit[i * 4 + 3] / (B * B * 0.06));
-    around[i] = lit[i * 4 + 3] ? (lum(lit, i * 4) / lit[i * 4 + 3]) * w + lum(mean) * (1 - w) : lum(mean);
+    /* the sunlit ground nearest by, a hundred metres round; the whole square has a say only where there's none */
+    const sum = mean.map(v => v * B * B * 0.004);
+    let of = B * B * 0.004;
+    for (let a = -2; a <= 2; a++)
+      for (let b = -2; b <= 2; b++) {
+        const y = ((i / m) | 0) + a,
+          x = (i % m) + b,
+          w = 1 / (1 + 3 * (a * a + b * b));
+        if (y < 0 || x < 0 || y >= m || x >= m) continue;
+        for (let k = 0; k < 3; k++) sum[k] += lit[(y * m + x) * 4 + k] * w;
+        of += lit[(y * m + x) * 4 + 3] * w;
+      }
+    for (let k = 0; k < 3; k++) around[i * 3 + k] = sum[k] / of;
   }
   /* how much of each spot is shade, softened, so no edge shows */
   const soft = new Float32Array(n * n),
@@ -117,20 +127,25 @@ export function lift(rgb: Uint8Array, P: number, shade: Uint8Array, n: number): 
         xi = x | 0,
         fy = y - yi,
         fx = x - xi,
-        near =
-          (around[yi * m + xi] * (1 - fx) + around[yi * m + Math.min(m - 1, xi + 1)] * fx) * (1 - fy) +
-          (around[Math.min(m - 1, yi + 1) * m + xi] * (1 - fx) +
-            around[Math.min(m - 1, yi + 1) * m + Math.min(m - 1, xi + 1)] * fx) *
-            fy,
+        beside = [0, 1, 2].map(
+          k =>
+            (around[(yi * m + xi) * 3 + k] * (1 - fx) +
+              around[(yi * m + Math.min(m - 1, xi + 1)) * 3 + k] * fx) *
+              (1 - fy) +
+            (around[(Math.min(m - 1, yi + 1) * m + xi) * 3 + k] * (1 - fx) +
+              around[(Math.min(m - 1, yi + 1) * m + Math.min(m - 1, xi + 1)) * 3 + k] * fx) *
+              fy,
+        ),
+        near = lum(beside),
         t = ease(0.05, 0.75, s) * ease(0.75, 0.42, lum(v) / near);
       if (t <= 0) continue;
       changed++;
       const w = v.map((e, k) => e * gain[k]),
         l = lum(w),
-        /* the darker it was, the less its colour means: near black, take the hue of open ground */
+        /* the darker it was, the less its colour means: near black, take the hue of the sunlit ground beside it */
         plain = ease(0.5, 0.12, lum(v) / near) * 0.85;
       for (let k = 0; k < 3; k++) {
-        const usual = (mean[k] / lum(mean)) * l;
+        const usual = (beside[k] / near) * l;
         w[k] = Math.min(usual * 1.35, Math.max(usual * 0.7, w[k])) * (1 - plain) + usual * plain;
       }
       const over = Math.min(1, (near * 1.05) / Math.max(1e-4, l));
