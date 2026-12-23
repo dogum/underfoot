@@ -1,6 +1,9 @@
 /** Buildings and roads as triangles. Pure: ground heights come in as a function. */
 import { ShapeUtils, Vector2 } from 'three';
 import type { Building, Road } from './features';
+import type { Plan } from './roofs';
+import { shell } from './shell';
+import type { Span } from './spans';
 
 export interface Soup {
   pos: number[];
@@ -10,9 +13,9 @@ export interface Soup {
   idx: number[];
 }
 export const soup = (): Soup => ({ pos: [], nor: [], uv: [], col: [], idx: [] });
-type P3 = [number, number, number];
+export type P3 = [number, number, number];
 /** x east, y north, z up in; glTF's Y-up out */
-function face(s: Soup, p: P3[], uv: [number, number][], col: number[]) {
+export function face(s: Soup, p: P3[], uv: [number, number][], col: number[]) {
   const [a, b, c] = p,
     u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
     v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
@@ -75,8 +78,8 @@ export function guessHeight(area: number, use: string) {
 
 export interface Look {
   wall: number[];
-  /** marked for the viewer by adding 1000 (glass) or 2000 (stone) to how far along the wall a point is */
-  face?: 'siding' | 'glass' | 'stone';
+  /** marked for the viewer by adding 1000 (glass), 2000 (stone) or 3000 (no windows) to how far along the wall a point is */
+  face?: 'siding' | 'glass' | 'stone' | 'blank';
   roof: number[];
   /** the photo sees this roof: use it */
   seen: boolean;
@@ -89,6 +92,8 @@ export function building(
   walls: Soup,
   roofs: Soup,
   plain: Soup,
+  /** its shape as a laser survey found it */
+  plan: Plan | null = null,
 ) {
   const r = b.ring;
   let area = 0,
@@ -100,7 +105,7 @@ export function building(
     lo = Math.min(lo, g);
     hi = Math.max(hi, g);
   }
-  const g0 = look.face === 'glass' ? 1000 : look.face === 'stone' ? 2000 : 0,
+  const g0 = look.face === 'glass' ? 1000 : look.face === 'stone' ? 2000 : look.face === 'blank' ? 3000 : 0,
     o = box(r),
     H = b.height ?? guessHeight(area, b.use),
     base = lo - 0.6,
@@ -132,6 +137,39 @@ export function building(
         p.map(q => uv(q[0], q[1])),
         look.seen ? [1, 1, 1] : look.roof,
       );
+  if (plan) {
+    const s = shell(plan, base);
+    for (const w of s.walls) {
+      const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]),
+        /* a step in a roof too low for a storey has no windows: 3000 says so */
+        f = w.out || Math.max(w.hi[0] - w.lo[0], w.hi[1] - w.lo[1]) > 3.5 ? g0 : 3000;
+      face(
+        walls,
+        [
+          [...w.a, w.lo[0]],
+          [...w.b, w.lo[1]],
+          [...w.b, w.hi[1]],
+          [...w.a, w.hi[0]],
+        ],
+        [
+          [f, w.lo[0] - at],
+          [f + L, w.lo[1] - at],
+          [f + L, w.hi[1] - at],
+          [f, w.hi[0] - at],
+        ],
+        look.wall,
+      );
+    }
+    for (const t of s.tops) {
+      const p: Vector2[] = [];
+      for (let i = 0; i < t.length; i += 3) p.push(new Vector2(t[i], t[i + 1]));
+      if (p.length === 4) tile([0, 1, 2, 3].map(i => [t[i * 3], t[i * 3 + 1], t[i * 3 + 2]] as P3));
+      else
+        for (const q of ShapeUtils.triangulateShape(p, []))
+          tile(q.map(i => [t[i * 3], t[i * 3 + 1], t[i * 3 + 2]] as P3));
+    }
+    return;
+  }
   const pitched = area / o.a > 0.7 && o.w < 11 && H < 13 && (b.height == null || H < 11);
   if (pitched) {
     const rise = Math.min(o.w * 0.62, H * 0.55),
@@ -179,9 +217,12 @@ export function building(
   for (const t of ShapeUtils.triangulateShape(pts, [])) tile(t.map(i => [pts[i].x, pts[i].y, z] as P3));
 }
 
-/** a road laid on the ground, or a bridge carried straight from bank to bank */
+/**
+ * A road laid on the ground, or a bridge: its deck where a survey found it, or
+ * straight from bank to bank. The surface goes to `out`, what carries it to `deck`.
+ */
 export function road(
-  r: Road,
+  r: Road | Span,
   col: number[],
   ground: (x: number, y: number) => number,
   lift: number,
@@ -191,9 +232,8 @@ export function road(
   const l = r.line,
     n = l.length / 2;
   if (n < 2) return;
-  const s = r.bridge ? deck : out,
-    b = s.pos.length / 3,
-    w = r.width / 2,
+  const b = out.pos.length / 3,
+    known = 'z' in r ? r : null,
     /* the banks, read a little back from the ends so the drop to the water isn't in it */
     bank = (i: number, j: number) => {
       const L = Math.hypot(l[i * 2] - l[j * 2], l[i * 2 + 1] - l[j * 2 + 1]) || 1,
@@ -203,12 +243,11 @@ export function road(
       for (let q = 0; q <= 8; q += 2) z = Math.max(z, ground(l[i * 2] + dx * q, l[i * 2 + 1] + dy * q));
       return z;
     },
-    z0 = r.bridge ? bank(0, 1) : 0,
-    z1 = r.bridge ? bank(n - 1, n - 2) : 0;
+    z0 = r.bridge && !known ? bank(0, 1) : 0,
+    z1 = r.bridge && !known ? bank(n - 1, n - 2) : 0;
   let d = 0;
   const L: P3[] = [],
-    R: P3[] = [],
-    D: number[] = [];
+    R: P3[] = [];
   for (let i = 0; i < n; i++) {
     const p = Math.max(0, i - 1),
       q = Math.min(n - 1, i + 1);
@@ -220,9 +259,11 @@ export function road(
     if (i) d += Math.hypot(l[i * 2] - l[i * 2 - 2], l[i * 2 + 1] - l[i * 2 - 1]);
     const x = l[i * 2],
       y = l[i * 2 + 1],
-      a: P3 = [x - dy * w, y + dx * w, 0],
-      c: P3 = [x + dy * w, y - dx * w, 0];
-    if (r.bridge) a[2] = c[2] = z0 + ((z1 - z0) * i) / (n - 1) + 0.25;
+      wl = known ? known.left[i] : r.width / 2,
+      wr = known ? known.right[i] : r.width / 2,
+      a: P3 = [x - dy * wl, y + dx * wl, 0],
+      c: P3 = [x + dy * wr, y - dx * wr, 0];
+    if (r.bridge) a[2] = c[2] = known ? known.z[i] + 0.12 : z0 + ((z1 - z0) * i) / (n - 1) + 0.25;
     else {
       const g = ground(x, y);
       /* a road is level side to side; let it lean no more than the ground nearly does */
@@ -231,48 +272,42 @@ export function road(
     }
     L.push(a);
     R.push(c);
-    D.push(d);
-  }
-  for (let i = 0; i < n; i++) {
-    for (const [p, u] of [
-      [L[i], 0],
-      [R[i], 1],
+    for (const [e, u] of [
+      [a, -wl],
+      [c, wr],
     ] as [P3, number][]) {
-      s.pos.push(p[0], p[2], -p[1]);
-      s.nor.push(0, 1, 0);
-      /* across in metres from the middle, along in metres; the sign of v's offset says marked or not */
-      s.uv.push((u - 0.5) * r.width + (r.marked ? 100 : 0), D[i]);
-      s.col.push(...col);
+      out.pos.push(e[0], e[2], -e[1]);
+      out.nor.push(0, 1, 0);
+      /* across in metres from the middle, along in metres; a hundred more says painted, two hundred says rails */
+      out.uv.push(u + (r.cls === 'rail' ? 200 : r.marked ? 100 : 0), d);
+      out.col.push(...col);
     }
     if (i) {
       const k = b + i * 2;
-      s.idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+      out.idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
     }
   }
   if (!r.bridge) return;
-  const stone = [0.3, 0.29, 0.27];
-  for (let i = 1; i < n; i++)
+  const stone = [0.3, 0.29, 0.27],
+    uv: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    lo = -1.1,
+    up = r.cls === 'rail' ? 0.05 : 0.85,
+    at = (p: P3, h: number): P3 => [p[0], p[1], p[2] + h];
+  for (let i = 1; i < n; i++) {
     for (const [E, k] of [
       [L, 1],
       [R, -1],
     ] as [P3[], number][]) {
-      const p = E[i - 1],
-        q = E[i],
-        lo = -1.1,
-        up = 0.85,
-        F: P3[] = [
-          [p[0], p[1], p[2] + lo],
-          [q[0], q[1], q[2] + lo],
-          [q[0], q[1], q[2] + up],
-          [p[0], p[1], p[2] + up],
-        ],
-        uv: [number, number][] = [
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          [0, 1],
-        ];
+      const F = [at(E[i - 1], lo), at(E[i], lo), at(E[i], up), at(E[i - 1], up)];
+      if (known?.open?.[k > 0 ? 'left' : 'right'][i]) continue;
       face(deck, k > 0 ? F : F.slice().reverse(), uv, stone);
       face(deck, k > 0 ? F.slice().reverse() : F, uv, stone);
     }
+    face(deck, [at(L[i - 1], lo), at(R[i - 1], lo), at(R[i], lo), at(L[i], lo)], uv, stone);
+  }
 }

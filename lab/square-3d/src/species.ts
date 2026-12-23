@@ -13,6 +13,15 @@ export async function landCover(lat: number, lon: number, half: number) {
   }
 }
 
+/** more deciduous than evergreen, going by the land-cover map; without one, no */
+export function leafy(g: Awaited<ReturnType<typeof landCover>>): boolean {
+  let d = 0,
+    e = 0;
+  for (const c of g.code?.px ?? [])
+    if (c === 41 || c === 43 || c === 90) d++;
+    else if (c === 42) e++;
+  return d > e;
+}
 /** the classes the trees stand in, most first */
 export function mix(codes: (number | null)[]) {
   const n = new Map<string, number>();

@@ -71,12 +71,13 @@ export function reader(p: Photo, size: number) {
   };
 }
 
-/** glTF's roughness picture: water smooth (green), and the water mask kept in red */
-export function surface(wet: Uint8Array): Uint8Array {
+/** glTF's roughness picture: water smooth (green), the water mask kept in red, and ground the photo only saw as treetops in blue */
+export function surface(wet: Uint8Array, wood?: Uint8Array): Uint8Array {
   const o = new Uint8Array(wet.length * 3);
   for (let i = 0; i < wet.length; i++) {
     o[i * 3] = wet[i] ? 255 : 0;
     o[i * 3 + 1] = wet[i] ? 14 : 245;
+    if (wood && !wet[i]) o[i * 3 + 2] = wood[i];
   }
   return o;
 }

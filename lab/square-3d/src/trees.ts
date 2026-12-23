@@ -28,7 +28,12 @@ export function smooth(g: Grid<ArrayLike<number>>): Grid {
 }
 
 /** a tree at each local top; taller trees claim more room, and a crown ends where the canopy falls away or rises again */
-export function crowns(chm: Grid<ArrayLike<number>>, min = 3): Crown[] {
+export function crowns(
+  chm: Grid<ArrayLike<number>>,
+  min = 3,
+  /** how far a tree of this height keeps others off, metres */
+  room = (z: number) => Math.min(3.2, Math.max(1.3, 0.9 + 0.05 * z)),
+): Crown[] {
   const s = smooth(chm),
     { w, h, d, v } = s,
     out: Crown[] = [];
@@ -38,7 +43,7 @@ export function crowns(chm: Grid<ArrayLike<number>>, min = 3): Crown[] {
         z = v[i];
       /* of equal neighbours the first one is the top */
       if (z < min * 0.8 || v[i - 1] >= z || v[i + 1] > z || v[i - w] >= z || v[i + w] > z) continue;
-      const R = Math.min(3.2, Math.max(1.3, 0.9 + 0.05 * z)) / d,
+      const R = room(z) / d,
         k = Math.ceil(R);
       let top = true,
         peak = 0;

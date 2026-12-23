@@ -28,6 +28,8 @@ export interface Features {
   buildings: Building[];
   /** one entry per mapped shape: its rings, holes included */
   water: number[][][];
+  /** middle lines of whatever flows, each running downstream */
+  streams: { line: number[]; cls: string }[];
 }
 const WIDTH: Record<string, number> = {
   motorway: 11,
@@ -136,6 +138,7 @@ export async function features(f: Frame, log: (s: string) => void): Promise<Feat
   ]);
   const roads: Road[] = [],
     water: number[][][] = [],
+    streams: Features['streams'] = [],
     osm: Building[] = [],
     H = half - 0.5;
   for (const t of tiles) {
@@ -143,47 +146,41 @@ export async function features(f: Frame, log: (s: string) => void): Promise<Feat
       lat = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** 14))) * 180) / Math.PI,
       [tw, ts] = f.toLocal(lat(t.y + 1), lon(t.x)),
       [te, tn] = f.toLocal(lat(t.y), lon(t.x + 1));
+    /* tiles overlap a little at their edges: keep each line to its own tile, and to the square */
+    const own = (l: number[]) => {
+      const d = dense(l, 3),
+        runs: number[][] = [[]];
+      for (let i = 0; i < d.length; i += 2) {
+        const [x, y] = [d[i], d[i + 1]],
+          here = x >= tw - 2 && x <= te + 2 && y >= ts - 2 && y <= tn + 2;
+        if (here && Math.abs(x) < H && Math.abs(y) < H) runs[runs.length - 1].push(x, y);
+        else if (runs[runs.length - 1].length) runs.push([]);
+      }
+      return runs.filter(r => r.length >= 4);
+    };
     for (const g of t.feats) {
       const p = g.p;
       if (g.L === 'transportation' && g.t === 2) {
-        if (p.brunnel === 'tunnel' || ['ferry', 'transit', 'pier', 'aerialway'].includes(p.class)) continue;
-        const cls = String(p.class).replace('_construction', ''),
+        if (p.brunnel === 'tunnel' || ['ferry', 'pier', 'aerialway'].includes(p.class)) continue;
+        const cls = String(p.class).replace('_construction', '').replace('transit', 'rail'),
           paved = p.surface ? p.surface === 'paved' : !['track', 'path'].includes(cls);
         for (const r of g.r) {
-          /* tiles overlap a little at their edges: keep each line to its own tile, and to the square */
-          const d = dense(local(r), 3);
-          let run: number[] = [];
-          const flush = () => {
-            if (run.length >= 4)
-              roads.push({
-                line: run,
-                cls,
-                width:
-                  (WIDTH[cls] ?? 5) *
-                  (p.oneway === 1 && ['motorway', 'trunk', 'primary'].includes(cls) ? 0.8 : 1),
-                paved,
-                bridge: p.brunnel === 'bridge',
-                marked: ['trunk', 'primary', 'secondary', 'tertiary'].includes(cls) && !p.oneway,
-                name: '',
-              });
-            run = [];
-          };
-          for (let i = 0; i < d.length; i += 2) {
-            const x = d[i],
-              y = d[i + 1];
-            if (
-              x >= tw - 2 &&
-              x <= te + 2 &&
-              y >= ts - 2 &&
-              y <= tn + 2 &&
-              Math.abs(x) < H &&
-              Math.abs(y) < H
-            )
-              run.push(x, y);
-            else flush();
-          }
-          flush();
+          for (const run of own(local(r)))
+            roads.push({
+              line: run,
+              cls,
+              width:
+                (WIDTH[cls] ?? 5) *
+                (p.oneway === 1 && ['motorway', 'trunk', 'primary'].includes(cls) ? 0.8 : 1),
+              paved,
+              bridge: p.brunnel === 'bridge',
+              marked: ['trunk', 'primary', 'secondary', 'tertiary'].includes(cls) && !p.oneway,
+              name: '',
+            });
         }
+      } else if (g.L === 'waterway' && g.t === 2 && p.brunnel !== 'tunnel') {
+        for (const r of g.r)
+          for (const run of own(local(r))) streams.push({ line: run, cls: String(p.class) });
       } else if (g.L === 'water' && g.t === 3 && p.brunnel !== 'tunnel') {
         water.push(g.r.map(local));
       } else if (g.L === 'building' && g.t === 3 && !p.hide_3d) {
@@ -229,7 +226,33 @@ export async function features(f: Frame, log: (s: string) => void): Promise<Feat
   log(
     `map: ${roads.length} road and path runs, ${water.length} water outlines, ${buildings.length} buildings (${extra} only in OSM)`,
   );
-  return { roads, buildings, water };
+  return { roads, buildings, water, streams: chain(streams) };
+}
+/** a stream cut at the edges of map tiles, put back together */
+export function chain(all: Features['streams'], reach = 7): Features['streams'] {
+  const left = [...all],
+    out: Features['streams'] = [];
+  while (left.length) {
+    const s = { ...left.shift()! };
+    for (let found = true; found;) {
+      found = false;
+      const l = s.line,
+        n = l.length;
+      for (const [i, o] of left.entries()) {
+        const m = o.line,
+          k = m.length;
+        if (o.cls !== s.cls) continue;
+        if (Math.hypot(m[0] - l[n - 2], m[1] - l[n - 1]) < reach) s.line = [...l, ...m];
+        else if (Math.hypot(m[k - 2] - l[0], m[k - 1] - l[1]) < reach) s.line = [...m, ...l];
+        else continue;
+        left.splice(i, 1);
+        found = true;
+        break;
+      }
+    }
+    out.push(s);
+  }
+  return out;
 }
 /** points close enough together to touch every FEMA cell the square covers */
 function cells(f: Frame) {

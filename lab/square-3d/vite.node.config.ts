@@ -8,7 +8,7 @@ export default defineConfig({
     target: 'node20',
     emptyOutDir: true,
     rolldownOptions: {
-      input: { scene: 'src/node.ts' },
+      input: { scene: 'src/node.ts', worker: 'src/worker.ts' },
       output: { format: 'es', entryFileNames: '[name].mjs' },
     },
   },

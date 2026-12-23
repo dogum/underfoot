@@ -54,6 +54,18 @@ export async function lane<T>(host: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** something worked out from what was fetched, kept beside it under a name of its own */
+const named = (key: string) => join(dir!, createHash('sha1').update(key).digest('hex'));
+export function kept(key: string): Uint8Array | null {
+  if (!dir || !existsSync(named(key))) return null;
+  const now = new Date();
+  utimesSync(named(key), now, now);
+  return new Uint8Array(readFileSync(named(key)));
+}
+export const keep = (key: string, b: Uint8Array) => {
+  if (dir) writeFileSync(named(key), b);
+};
+
 export interface Ask {
   range?: [number, number];
   body?: string;

@@ -6,6 +6,8 @@ export interface Bank {
   d: number;
   /** 0 for a pond, 1 for a stream falling steeply */
   drop: number;
+  /** how far it carries, against a river's 1: half for a brook, up to 9 for a great waterfall */
+  size?: number;
 }
 export interface Around {
   hour: number;
@@ -48,7 +50,9 @@ export function levels(a: Around): Levels {
     dawn = Math.exp(-(((a.hour - 6.4) / 1.1) ** 2)),
     night = Math.max(ramp(a.hour, 18.6, 19.8), 1 - ramp(a.hour, 5, 5.9)),
     wild = 1 - a.town;
-  const water = a.water.map(w => (0.3 + 0.7 * w.drop) / (1 + (Math.hypot(w.d, a.above * 0.8) / 16) ** 1.5));
+  const water = a.water.map(
+    w => (0.3 + 0.7 * w.drop) / (1 + (Math.hypot(w.d, a.above * 0.8) / (16 * (w.size ?? 1))) ** 1.5),
+  );
   return {
     wind: 0.1 + 0.5 * ramp(a.above, 10, 260),
     needles: wood * (1 - leafy) * (0.25 + 0.75 * low),
@@ -70,8 +74,10 @@ export function banks(cells: Bank[], x: number, z: number, reach = 320): Bank[] 
     for (const c of cells) {
       const dx = c.x - x,
         dz = c.z - z,
-        d = Math.hypot(dx, dz);
-      if (d > (best?.d ?? reach)) continue;
+        d = Math.hypot(dx, dz),
+        /* the loudest counts as nearest */
+        e = d / (c.size ?? 1);
+      if (e > (best ? best.d / (best.size ?? 1) : reach)) continue;
       if (got.some(g => ((g.x - x) * dx + (g.z - z) * dz) / (Math.max(g.d, 1) * Math.max(d, 1)) > 0.35))
         continue;
       best = { ...c, d };

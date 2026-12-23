@@ -76,7 +76,15 @@ export function groundMaterial(
           float way = h12(floor(pz)) * 6.283, near_ = exp(-dist / 7.);
           float straw = vn(mat2(cos(way), sin(way), -sin(way), cos(way)) * vW.xz * vec2(70., 9.));
           duff *= mix(1., .55 + .9 * smoothstep(.25, .85, straw), near_);
-          alb = mix(alb, duff, by * smoothstep(.5, .88, wood + (fbm(vW.xz * .35) - .5) * .4) * .88);`
+          alb = mix(alb, duff, by * smoothstep(.5, .88, wood + (fbm(vW.xz * .35) - .5) * .4) * .88);
+          ${
+            wets
+              ? `/* where the photo shows treetops, what's below them has to be made up: old leaves, moss and low green */
+          float below = smoothstep(.25, .7, texture2D(roughnessMap, vRoughnessMapUv).b + (vn(vW.xz * .8) - .5) * .3) * (1. - steep);
+          vec3 moss = mix(vec3(.032, .044, .018), vec3(.06, .075, .03), vn(vW.xz * 3.7));
+          alb = mix(alb, mix(duff * vec3(.86, .95, .95), moss, .25 + .65 * smoothstep(.3, .62, fbm(vW.xz * .16 + 31.))), below * .94);`
+              : ''
+          }`
               : ''
           }
           alb = mix(vec3(.17, .17, .16), alb, uPhoto);

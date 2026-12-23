@@ -16,7 +16,8 @@ import {
   RedFormat,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Meta } from '../src/build';
+import type { Meta } from '../src/meta';
+import { fallMaterial, streamMaterial } from './water';
 import { AIR } from './air';
 import { builtMaterial } from './built';
 import { Eye } from './eye';
@@ -69,6 +70,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
     scene = new Scene(),
     aniso = r.capabilities.getMaxAnisotropy(),
     built = new Object3D(),
+    flow = new Object3D(),
     trees: InstancedMesh[] = [];
   let core: Mesh | null = null;
   for (const o of [...gltf.scene.children] as Mesh[]) {
@@ -89,14 +91,19 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
       o.castShadow = o.name !== `far${meta.rings.length}`;
       if (o.name === 'ground') core = o;
       scene.add(o);
+    } else if (o.name === 'streams' || o.name === 'falls') {
+      o.material = o.name === 'falls' ? fallMaterial() : streamMaterial();
+      o.receiveShadow = true;
+      o.renderOrder = o.name === 'falls' ? 2 : 1;
+      flow.add(o);
     } else {
       o.material = builtMaterial(o.name, m);
       o.receiveShadow = true;
-      o.castShadow = ['walls', 'roofs', 'roofs-plain', 'bridges'].includes(o.name);
+      o.castShadow = ['walls', 'roofs', 'roofs-plain', 'bridges', 'steel'].includes(o.name);
       built.add(o);
     }
   }
-  scene.add(built);
+  scene.add(built, flow);
   const forest = new Forest(r, trees);
   scene.add(forest);
   const h = heights(core!.geometry, meta.size),
@@ -105,7 +112,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
     G = 1024,
     cover = new Uint8Array(G * G);
   /* no grass on roads, in the river or through floors */
-  built.traverse(o => {
+  const taken = (o: Object3D) => {
     const p = (o as Mesh).geometry?.attributes.position;
     if (p)
       for (let i = 0; i < p.count; i++) {
@@ -115,7 +122,9 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
           for (let b = -1; b <= 1; b++)
             if (c + a >= 0 && c + a < G && q + b >= 0 && q + b < G) cover[(q + b) * G + c + a] = 1;
       }
-  });
+  };
+  built.traverse(taken);
+  flow.traverse(taken);
   const shade = new DataTexture(forest.shade(meta.size, 2048), 2048, 2048, RedFormat);
   shade.magFilter = shade.minFilter = LinearFilter;
   shade.needsUpdate = true;
@@ -218,7 +227,7 @@ export async function show(canvas: HTMLCanvasElement, data: ArrayBuffer): Promis
   fitSize();
   let ears: Ears | null = null;
   const world: World = {
-    ears: () => (ears ??= new Ears(meta.size, core!, built, forest, h)),
+    ears: () => (ears ??= new Ears(meta, core!, built, flow, forest, h)),
     tick: null,
     now: () => current,
     meta,

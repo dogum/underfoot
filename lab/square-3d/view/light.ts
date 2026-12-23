@@ -28,7 +28,33 @@ export class Light {
   ) {
     this.pmrem = new PMREMGenerator(r);
     this.sky.scale.setScalar(90000);
+    /* after dark the sky keeps a little blue, a glow over the horizon, and its stars */
     const u = this.sky.material.uniforms;
+    u.uNight = AIR.uNight;
+    u.uDusk = { value: 0 };
+    this.sky.material.fragmentShader = this.sky.material.fragmentShader
+      .replace(
+        'void main() {',
+        `uniform float uNight, uDusk;
+        float hs_(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        void main() {`,
+      )
+      .replace(
+        'gl_FragColor = vec4( texColor, 1.0 );',
+        `{
+          /* the sky model turns the horizon brick red once the sun is down; real ones fade through amber to grey-blue */
+          float edge_ = 1. - smoothstep(0., .3, normalize(vWorldPosition - cameraPosition).y), lum_ = dot(texColor, vec3(.3, .59, .11));
+          texColor = mix(texColor, lum_ * vec3(1.42, .98, .82), uDusk * edge_ * .8);
+        }
+        if (uNight > 0.) {
+          vec3 up_ = normalize(vWorldPosition - cameraPosition), cell_ = up_ * 260.;
+          float rise = max(up_.y, 0.), star = hs_(floor(cell_));
+          vec3 dark_ = mix(vec3(.034, .04, .06), vec3(.0045, .0075, .019), smoothstep(0., .42, rise));
+          float point_ = smoothstep(.42, .05, length(fract(cell_) - .5)) * step(.9975, star) * smoothstep(.04, .3, rise);
+          texColor += (dark_ + vec3(.8, .88, 1.) * point_ * fract(star * 7919.) * .55) * uNight;
+        }
+        gl_FragColor = vec4( texColor, 1.0 );`,
+      );
     u.mieCoefficient.value = 0.004;
     u.mieDirectionalG.value = 0.82;
     u.rayleigh.value = 1.1;
@@ -61,16 +87,29 @@ export class Light {
     this.bounce.intensity = 1.05 * day;
     /* the eye opens up as the light goes */
     this.r.toneMappingExposure = 0.88 * (1 + 1.25 * low * low);
+    u.uDusk.value = 1 - MathUtils.smoothstep(s.elevation, -1, 7);
+    /* once the sun is well down the moon takes over its lamp, from the south-east */
+    const moon = 1 - MathUtils.smoothstep(s.elevation, -9, -3);
+    if (moon > 0) {
+      this.dir.copy(toward(138, 41));
+      this.sun.color.setRGB(0.56, 0.7, 1);
+      this.sun.intensity = 0.3 * moon;
+      this.bounce.intensity = 0.05 * moon;
+      this.scene.environmentIntensity = 0.17 + 0.5 * moon;
+    }
+    AIR.uNight.value = 1 - MathUtils.smoothstep(s.elevation, -5, 3);
     AIR.uSun.value.copy(this.dir);
     AIR.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     AIR.uHaze.value
       .setRGB(0.5, 0.63, 0.82)
       .lerp(new Color(0.5, 0.42, 0.45), low * 0.7)
-      .multiplyScalar(0.05 + 0.8 * day);
+      .multiplyScalar(0.05 + 0.8 * day)
+      .lerp(new Color(0.03, 0.036, 0.055), moon);
     AIR.uGlow.value
       .setRGB(1, 0.9, 0.74)
       .lerp(new Color(1.25, 0.6, 0.28), low)
-      .multiplyScalar(0.05 + 0.9 * day);
+      .multiplyScalar(0.05 + 0.9 * day)
+      .lerp(new Color(0.03, 0.036, 0.055), moon);
     this.last.r = 0;
     return s;
   }

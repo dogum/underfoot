@@ -3,6 +3,7 @@ import type { Mesh, MeshStandardMaterial, Object3D } from 'three';
 import type { Forest } from './forest';
 import { banks } from './hear';
 import type { Around, Bank } from './hear';
+import type { Meta } from '../src/meta';
 
 export type Step = 'road' | 'water' | 'earth';
 export class Ears {
@@ -10,14 +11,17 @@ export class Ears {
   private wet: Uint8Array;
   private roads: [number, number][] = [];
   private walls = new Float32Array(64 * 64);
+  private size: number;
   constructor(
-    private size: number,
+    meta: Pick<Meta, 'size' | 'falls'>,
     ground: Mesh,
     built: Object3D,
+    flow: Object3D,
     private forest: Forest,
     height: (x: number, z: number) => number,
   ) {
-    const N = 512,
+    const size = (this.size = meta.size),
+      N = 512,
       c = document.createElement('canvas'),
       g = ((c.width = c.height = N), c.getContext('2d', { willReadFrequently: true })!),
       map = (ground.material as MeshStandardMaterial).roughnessMap;
@@ -50,6 +54,17 @@ export class Ears {
         }
         this.cells.push({ x: at(q), z: at(r), d: 0, drop: Math.min(1, drop * 9) });
       }
+    /* streams, every few metres of them; the colour says how white the water runs */
+    flow.traverse(o => {
+      const g = (o as Mesh).geometry;
+      if (o.name !== 'streams' || !g) return;
+      const p = g.attributes.position,
+        c = g.attributes.color;
+      for (let i = 0; i < p.count; i += 16)
+        this.cells.push({ x: p.getX(i), z: p.getZ(i), d: 0, drop: 0.25 + 0.6 * c.getX(i), size: 0.5 });
+    });
+    for (const f of meta.falls ?? [])
+      this.cells.push({ x: f.x, z: f.z, d: 0, drop: 1, size: 1 + Math.min(8, f.drop / 25) });
     const seen = new Set<string>();
     built.traverse(o => {
       const p = (o as Mesh).geometry?.attributes.position;

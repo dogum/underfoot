@@ -10,6 +10,8 @@ export const AIR = {
   /** the distance, in metres, at which haze takes 63% */
   uReach: { value: 52000 },
   uTime: { value: 0 },
+  /** 0 by day, 1 once the lamps are on */
+  uNight: { value: 0 },
 };
 type Patch = (s: WebGLProgramParametersWithUniforms) => void;
 export function withAir(m: Material, more?: Patch, key = '') {
@@ -33,7 +35,7 @@ export function withAir(m: Material, more?: Patch, key = '') {
         `#include <common>
         varying vec3 vW;
         uniform vec3 uSun, uSunCol, uHaze, uGlow;
-        uniform float uReach, uTime;
+        uniform float uReach, uTime, uNight;
         float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
           return mix(mix(h12(i), h12(i+vec2(1,0)), f.x), mix(h12(i+vec2(0,1)), h12(i+vec2(1,1)), f.x), f.y); }

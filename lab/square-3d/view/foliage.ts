@@ -13,11 +13,13 @@ import type { Kind } from '../src/shapes';
 import { withAir } from './air';
 import { rng } from './crowns';
 
+/** pixels across a painted spray */
+const SHEET: Record<Kind, number> = { conifer: 256, broadleaf: 512 };
 /** a spray of needles along a twig, or a clump of leaves: brightness only, the tree brings the colour */
 function spray(kind: Kind): Texture {
   const c = document.createElement('canvas'),
-    W = (c.width = 256),
-    H = (c.height = 256),
+    W = (c.width = SHEET[kind]),
+    H = (c.height = W),
     g = c.getContext('2d')!,
     R = rng(kind === 'conifer' ? 5 : 11),
     grey = (v: number, a = 1) => `rgba(${v},${v},${v},${a})`;
@@ -56,20 +58,46 @@ function spray(kind: Kind): Texture {
     g.lineTo(W / 2, H * 0.2);
     g.stroke();
   } else {
-    for (let i = 0; i < 900; i++) {
-      const a = R() * 6.283,
-        q = Math.sqrt(R()) * W * 0.46 * (0.68 + 0.2 * Math.sin(a * 5 + 1) + 0.12 * Math.sin(a * 11)),
-        x = W / 2 + Math.cos(a) * q,
-        y = H / 2 + Math.sin(a) * q;
-      g.save();
-      g.translate(x, y);
-      g.rotate(R() * 6.283);
-      g.fillStyle = grey(95 + (i / 900) * 110 + R() * 50);
-      g.beginPath();
-      g.ellipse(0, 0, 4.5 + R() * 3.5, 2.6 + R() * 1.8, 0, 0, 6.283);
-      g.fill();
-      g.restore();
-    }
+    /* twigs that fork, leaves along them, sky between: a filled clump reads as one giant leaf up close */
+    const leaf = (x: number, y: number, a: number, light: number) => {
+        const l = 14 + R() * 8;
+        g.save();
+        g.translate(x, y);
+        g.rotate(a);
+        g.fillStyle = grey(light);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(l * 0.55, -l * 0.42, l * 1.5, 0);
+        g.quadraticCurveTo(l * 0.55, l * 0.42, 0, 0);
+        g.fill();
+        g.restore();
+      },
+      twig = (x: number, y: number, a: number, len: number, deep: number) => {
+        const n = Math.max(2, Math.round(len / 13));
+        for (let i = 0; i < n; i++) {
+          a += (R() - 0.5) * 0.45;
+          const u = x + Math.cos(a) * 13,
+            w = y + Math.sin(a) * 13,
+            out = Math.hypot(u - W / 2, w - H / 2) / (W / 2);
+          if (out > 0.94) break;
+          g.strokeStyle = grey(75);
+          g.lineWidth = 1 + deep * 0.8;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(u, w);
+          g.stroke();
+          x = u;
+          y = w;
+          for (const s of [-1, 1])
+            if (R() < 0.85) leaf(x, y, a + s * (0.6 + R() * 0.8), 135 + 25 * out + R() * 80);
+          if (deep && i % 2 === 1)
+            twig(x, y, a + (i % 4 === 1 ? -1 : 1) * (0.7 + R() * 0.5), len * 0.42, deep - 1);
+        }
+        leaf(x, y, a, 170 + R() * 60);
+      };
+    /* boughs of uneven length, so no two sides of the outline match */
+    for (const [k, l] of [0.46, 0.3, 0.44, 0.24, 0.48, 0.34, 0.4].entries())
+      twig(W / 2, H / 2, (k / 7) * 6.283 + (R() - 0.5) * 0.6, W * l, 2);
   }
   /* clear pixels carry the leaves' own grey, or small mipmaps draw a dark line round every leaf; a canvas would forget it */
   const d = g.getImageData(0, 0, W, H).data,
@@ -144,8 +172,8 @@ export function leafMaterial(tex: Texture, kind: Kind): MeshStandardMaterial {
           }
           vec4 leaf_ = texture2D(map, vMapUv);
           /* small mipmaps thin a spray out: give the lost cover back */
-          vec2 px_ = vMapUv * 256.; float lod_ = max(0., .5 * log2(max(dot(dFdx(px_), dFdx(px_)), dot(dFdy(px_), dFdy(px_)))));
-          diffuseColor.a = mix(leaf_.a * (1. + lod_ * .28), 1., bark_);
+          vec2 px_ = vMapUv * ${SHEET[kind]}.; float lod_ = max(0., .5 * log2(max(dot(dFdx(px_), dFdx(px_)), dot(dFdy(px_), dFdy(px_)))));
+          diffuseColor.a = mix(leaf_.a * (1. + lod_ * ${kind === 'broadleaf' ? '.13' : '.28'}), 1., bark_);
           diffuseColor.rgb *= mix(leaf_.rgb * 2.1, vec3(1.), bark_);`,
         )
         .replace(

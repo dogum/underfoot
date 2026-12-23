@@ -1,19 +1,27 @@
 /** A square of the map to one .glb: reads every source, turns each into geometry, and says what it found. */
 import { nlcdAt } from '../../../src/data/nlcdgrid';
 import { belt, past } from './belt';
-import { features, fill, waters } from './features';
+import { addCountry, country } from './country';
+import { features, fill } from './features';
 import { frame, sample } from './frame';
-import type { Grid } from './frame';
 import { Glb } from './glb';
-import { addGround, lift } from './land';
+import { grove, shaded } from './grove';
+import { addGround } from './land';
 import { addTown } from './town';
 import { addWoods } from './woods';
-import { crop, reader, surface, tone } from './pictures';
-import { landCover, mix, species, stand } from './species';
-import { canopy, farPhoto, ground, photo } from './sources';
-import type { Photo } from './sources';
+import { lidar } from './cloud';
+import { at } from './lidar';
+import { credits } from './meta';
+import type { Meta } from './meta';
+import { crop, reader, surface } from './pictures';
+import { addSoup, matte } from './parts';
+import { clear, lift as brighten, shadeMap } from './relight';
+import { survey } from './roofs';
+import { landCover, leafy, mix, species, stand } from './species';
+import { canopy, ground, photo } from './sources';
+import { water } from './streams';
 import { errors, fit, normals } from './terrain';
-import { crownLight, crowns, photoSun, plant, register } from './trees';
+import { photoSun } from './trees';
 import { stats } from './net';
 
 export interface Ask {
@@ -25,38 +33,13 @@ export interface Ask {
   /** the country around it, out to the horizon */
   far?: boolean;
   log?: (s: string) => void;
+  /** where laser heights fetched by hand are kept */
+  tiles?: string | null;
   jpeg: (rgb: Uint8Array, w: number, h: number, quality: number) => Promise<Uint8Array>;
 }
 export interface Built {
   glb: Uint8Array;
   meta: Meta;
-}
-export interface Meta {
-  name: string;
-  lat: number;
-  lon: number;
-  size: number;
-  /** elevation of y = 0, metres above sea level */
-  base: number;
-  relief: number;
-  photo: { date: string; metresPerPixel: number; from: string };
-  sun: { azimuth: number; elevation: number; measured: boolean };
-  counts: {
-    trees: number;
-    /** and past its edge, where they carry the woods on */
-    outside: number;
-    conifers: number;
-    buildings: number;
-    /** buildings whose height nobody recorded */
-    guessed: number;
-    roads: number;
-    bridges: number;
-    triangles: number;
-  };
-  tallest: number;
-  rings: { half: number }[];
-  credits: string[];
-  seconds: number;
 }
 export async function build(a: Ask): Promise<Built> {
   const t0 = Date.now(),
@@ -65,59 +48,12 @@ export async function build(a: Ask): Promise<Built> {
     half = a.size / 2,
     N = 2049,
     P = Math.min(6144, Math.ceil(a.size / 0.6 / 16) * 16);
-  const RINGS =
-    a.far === false
-      ? []
-      : [
-          { half: a.size, n: 2049, px: 4096 },
-          { half: a.size * 2, n: 1025, px: 3072 },
-          { half: a.size * 8, n: 1025, px: 3072 },
-        ];
   const timed = async <T>(what: string, p: Promise<T>) => {
     const v = await p;
     say(`${what} read`);
     return v;
   };
-  interface Ring {
-    half: number;
-    n: number;
-    px: number;
-    g: Grid<Float32Array>;
-    p: Photo;
-    /** mapped water, on every ring but the farthest */
-    wet: Uint8Array | null;
-  }
-  const far: Promise<Ring[]> = Promise.all(
-    RINGS.map(async (r): Promise<Ring | null> => {
-      const wide = () => farPhoto(f, r.half, r.px),
-        km = `${((r.half * 2) / 1000).toFixed(0)} km`;
-      try {
-        const [g, p, wet] = await Promise.all([
-          ground(f, r.half, r.n),
-          /* near country from the same choice of flights as the square; the far country from USGS's mosaic */
-          r.half <= 6000
-            ? photo(
-                frame(a.lat, a.lon, r.half * 2),
-                r.px,
-                s => say(s.replace('photo:', `out to ${km}:`)),
-                1.35,
-              ).catch(e => (say(`out to ${km}: ${(e as Error).message}, using USGS's mosaic`), wide()))
-            : wide(),
-          r.half <= a.size * 2
-            ? waters(frame(a.lat, a.lon, r.half * 2))
-                .then(w => fill(w, 2048, r.half * 2))
-                .catch(e => (say(`water out to ${km} missing: ${(e as Error).message}`), null))
-            : null,
-        ]);
-        say(`country out to ${km} read`);
-        return { ...r, g, p, wet } as Ring;
-      } catch (e) {
-        /* the next ring out reaches in to cover for it */
-        say(`country out to ${km} missing: ${(e as Error).message}`);
-        return null;
-      }
-    }),
-  ).then(all => all.filter(r => r !== null));
+  const far = a.far === false ? Promise.resolve([]) : country(f, say);
   const [G, pic, chm, map] = await Promise.all([
     timed('ground', ground(f, half, N)),
     timed('photo', photo(f, P, say)),
@@ -134,9 +70,26 @@ export async function build(a: Ask): Promise<Built> {
     up = (x: number, y: number) => sample(G, x, y) - base,
     look = reader(pic, a.size);
 
+  /* --- laser heights, where someone has flown them: real roofs, real crowns --- */
+  const laser = await lidar(f, half, G, a.tiles ?? null, say).catch(
+      e => (say(`lidar: none this time (${(e as Error).message})`), null),
+    ),
+    plans = map.buildings.map(b => {
+      if (!laser) return null;
+      let low = Infinity;
+      for (let i = 0; i < b.ring.length; i += 2) low = Math.min(low, sample(G, b.ring[i], b.ring[i + 1]));
+      const p = survey(b.ring, (x, y) => at(laser.H, laser.H.hard, x, y), low);
+      if (!p) return null;
+      b.height = p.tall;
+      for (const q of p.planes) q[2] -= base;
+      return p;
+    });
+  if (laser)
+    say(
+      `lidar: ${plans.filter(p => p).length} of ${map.buildings.length} buildings in their real shape, ${plans.reduce((m, p) => m + (p?.planes.length ?? 0), 0).toLocaleString('en')} pieces of roof`,
+    );
+
   /* --- trees: every crown that's green and standing on ground a tree can hold --- */
-  const slope = (x: number, y: number) =>
-    Math.hypot(up(x + 2, y) - up(x - 2, y), up(x, y + 2) - up(x, y - 2)) / 4;
   const built = fill(
       map.buildings.map(b => [b.ring]),
       2048,
@@ -144,45 +97,35 @@ export async function build(a: Ask): Promise<Built> {
     ),
     wet = fill(map.water, 2048, a.size),
     on = (m: Uint8Array, x: number, y: number) =>
-      m[
+      !!m[
         Math.min(2047, Math.max(0, (((half - y) / a.size) * 2048) | 0)) * 2048 +
           Math.min(2047, Math.max(0, (((x + half) / a.size) * 2048) | 0))
       ];
-  const own = crowns(chm),
-    px = a.size / P,
-    shine = pic.nir
-      ? crownLight({ w: P, h: P, d: px, x0: -half + px / 2, y0: half - px / 2, v: pic.nir })
-      : null,
-    off = shine ? register(own, shine) : { dx: 0, dy: 0 };
-  chm.x0 += off.dx;
-  chm.y0 += off.dy;
-  for (const t of own) {
-    t.x += off.dx;
-    t.y += off.dy;
-  }
-  const raw = (shine ? plant(shine, chm, own) : own).filter(
-      t => Math.abs(t.x) < half - 1 && Math.abs(t.y) < half - 1,
-    ),
-    kept = raw.filter(t => {
-      const g = look.green(t.x, t.y, 1.2);
-      /* a crown may lean out over the bank; one with water all round it is a rock or a riffle */
-      const afloat = [
-        [0, 0],
-        [4, 0],
-        [-4, 0],
-        [0, 4],
-        [0, -4],
-      ].every(([p, q]) => on(wet, t.x + p, t.y + q));
-      return (
-        !afloat && g > 0.02 && slope(t.x, t.y) < (g > 0.15 ? 2.2 : 1.2) && !(on(built, t.x, t.y) && t.h < 12)
-      );
-    });
+  const cover = await landCover(a.lat, a.lon, half * 1.05);
+  const {
+    kept,
+    found,
+    off,
+    chm: tall,
+  } = grove(
+    half,
+    map,
+    chm,
+    pic,
+    look,
+    up,
+    { built: (x, y) => on(built, x, y), wet: (x, y) => on(wet, x, y) },
+    laser && { H: laser.H, at, ground: (x, y) => sample(G, x, y) },
+    leafy(cover),
+  );
   say(`trees: height map moved ${off.dx.toFixed(1)} m east, ${off.dy.toFixed(1)} m north to fit the photo`);
-  say(`trees: ${raw.length} found, ${raw.length - kept.length} dropped (bare rock, cliff, roof or water)`);
+  say(
+    `trees: ${found} found${laser ? ' by laser' : ''}, ${found - kept.length} dropped (bare rock, cliff, roof or water)`,
+  );
   const day = pic.date
       ? Math.round((Date.parse(pic.date) - Date.parse(pic.date.slice(0, 4) + '-01-01')) / 864e5) + 1
       : 200,
-    open = (x: number, y: number) => sample(chm, x, y) < 1.5 && !on(built, x, y) && !on(wet, x, y),
+    open = (x: number, y: number) => sample(tall, x, y) < 1.5 && !on(built, x, y) && !on(wet, x, y),
     sun = photoSun(kept, (x, y) => (open(x, y) ? look.light(x, y) : NaN), a.lat, day);
   say(
     sun
@@ -192,12 +135,28 @@ export async function build(a: Ask): Promise<Built> {
   /* broadleaf trees shine in near-infrared, and the land-cover map says what share of them to expect */
   const nir = kept.map(t => look.nir(t.x, t.y, Math.min(2.5, t.r * 0.6))),
     votes = stand(kept, nir, 12),
-    cover = await landCover(a.lat, a.lon, half * 1.05),
     codes = kept.map(t => nlcdAt(cover, ...f.toLatLon(t.x, t.y)).code),
     kind = species(kept, votes, codes);
   say(
     `trees: ${kind.filter(k => k === 'conifer').length.toLocaleString('en')} conifers, ${kind.filter(k => k === 'broadleaf').length.toLocaleString('en')} broadleaf (${cover.code ? mix(codes) : 'no land-cover map today: photo alone'})`,
   );
+
+  /* --- the photo, rid of what only its own morning put there --- */
+  clear(pic.rgb, P, wet, 2048, a.size);
+  if (sun && sun.contrast > 0.05) {
+    const n = Math.round(a.size),
+      top = new Float32Array(n * n);
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) {
+        const x = c + 0.5 - half,
+          y = half - r - 0.5,
+          g = sample(G, x, y),
+          h = laser ? at(laser.H, laser.H.top, x, y) : NaN;
+        top[r * n + c] = h === h ? h : g + sample(tall, x, y);
+      }
+    const part = brighten(pic.rgb, P, shadeMap(top, n, 1, sun.azimuth, sun.elevation), n);
+    say(`photo: old shadows lifted from ${(part * 100).toFixed(0)}% of it`);
+  }
 
   /* --- ground: finer beside roads and buildings, where things sit on it --- */
   const weight = new Float32Array(N * N).fill(1),
@@ -212,6 +171,8 @@ export async function build(a: Ask): Promise<Built> {
   for (const r of map.roads)
     for (let i = 0; i < r.line.length; i += 2)
       near(r.line[i], r.line[i + 1], r.width / 2 + 2, r.cls === 'path' ? 5 : 9);
+  for (const r of map.streams)
+    for (let i = 0; i < r.line.length; i += 2) near(r.line[i], r.line[i + 1], 5, 6);
   const land = fit(N, errors(G, weight), 900_000, 0.3);
   say(
     `ground: ${(land.tri.length / 3).toLocaleString('en')} triangles, within ${land.error.toFixed(2)} m of the survey`,
@@ -223,7 +184,7 @@ export async function build(a: Ask): Promise<Built> {
   const [photoJpg, normJpg, wetJpg] = [
     await a.jpeg(pic.rgb, P, P, 86),
     await a.jpeg(crop(normals(G), N, N - 1), N - 1, N - 1, 93),
-    await a.jpeg(surface(wet), 2048, 2048, 85),
+    await a.jpeg(surface(wet, shaded(tall, 2048, a.size)), 2048, 2048, 85),
   ];
   const photoTex = glb.texture(photoJpg, 'photo');
   addGround(
@@ -249,73 +210,27 @@ export async function build(a: Ask): Promise<Built> {
 
   /* --- the country around it, with a hole where the square goes --- */
   const rings = await far;
-  let inner = half,
-    from = G;
-  let last = { rgb: pic.rgb, n: P, half };
-  for (const r of rings) {
-    tone(r.p, r.half, inner, last);
-    const hole = inner,
-      T = (r.n - 1) / 2,
-      e = errors(r.g);
-    /* triangles must end on the hole's edge, so the edge is kept at full detail */
-    const c0 = T - hole / r.g.d,
-      c1 = T + hole / r.g.d;
-    for (let y = 0; y < r.n; y++)
-      for (let x = 0; x < r.n; x++) {
-        const dx = Math.min(Math.abs(x - c0), Math.abs(x - c1)),
-          dy = Math.min(Math.abs(y - c0), Math.abs(y - c1));
-        if ((dx < 1.5 && y > c0 - 2 && y < c1 + 2) || (dy < 1.5 && x > c0 - 2 && x < c1 + 2))
-          e[y * r.n + x] = 1e9;
-      }
-    lift(e, r.n);
-    /* its inner edge takes the heights of the finer ground it meets */
-    for (let y = 0; y < r.n; y++)
-      for (let x = 0; x < r.n; x++)
-        if (((x === c0 || x === c1) && y >= c0 && y <= c1) || ((y === c0 || y === c1) && x >= c0 && x <= c1))
-          r.g.v[y * r.n + x] = sample(from, -r.half + x * r.g.d, r.half - y * r.g.d);
-    const m = fit(r.n, e, 220_000, 2, (x, y) => x > c0 && x < c1 && y > c0 && y < c1);
-    const id = rings.indexOf(r) + 1;
-    addGround(
-      glb,
-      `far${id}`,
-      r.g,
-      m,
-      base,
-      r.half,
-      glb.material({
-        name: `far${id}`,
-        pbrMetallicRoughness: {
-          baseColorTexture: {
-            index: glb.texture(await a.jpeg(r.p.rgb, r.p.n, r.p.n, 82), `far photo ${id}`),
-          },
-          ...(r.wet
-            ? {
-                metallicRoughnessTexture: {
-                  index: glb.texture(await a.jpeg(surface(r.wet), 2048, 2048, 85), `far surface ${id}`),
-                },
-              }
-            : {}),
-          metallicFactor: 0,
-          roughnessFactor: 1,
-        },
-        normalTexture: {
-          index: glb.texture(
-            await a.jpeg(crop(normals(r.g), r.n, r.n - 1), r.n - 1, r.n - 1, 90),
-            `far relief ${id}`,
-          ),
-        },
-      }),
-      0,
-      rings[id] ? Math.round(rings[id].g.d / r.g.d) : 0,
-    );
-    triangles += m.tri.length / 3;
-    inner = r.half;
-    from = r.g;
-    last = { rgb: r.p.rgb, n: r.p.n, half: r.half };
-  }
+  triangles += await addCountry(glb, rings, { G, rgb: pic.rgb, n: P, half, base }, a.jpeg);
 
   /* --- buildings, roads and trees --- */
-  triangles += addTown(glb, map, look, up, a.size, photoTex);
+  triangles += addTown(
+    glb,
+    map,
+    look,
+    up,
+    a.size,
+    photoTex,
+    plans,
+    laser && ((x, y) => at(laser.H, laser.H.hard, x, y) - base),
+    (x, y) => on(wet, x, y),
+  );
+  const running = water(map.streams, up, (x, y) => on(wet, x, y));
+  triangles += addSoup(glb, 'streams', running.bed, matte(0.2));
+  triangles += addSoup(glb, 'falls', running.air, { ...matte(1), alphaMode: 'BLEND' });
+  if (running.falls.length)
+    say(
+      `falls: ${running.falls.length}, the highest ${Math.round(Math.max(...running.falls.map(w => w.top - w.foot)))} m`,
+    );
   const near1 = rings[0]?.half === a.size ? rings[0] : null,
     wide = near1 && reader(near1.p, near1.half * 2),
     more = near1
@@ -371,16 +286,12 @@ export async function build(a: Ask): Promise<Built> {
     },
     tallest: kept.reduce((m, t) => Math.max(m, t.h), 0),
     rings: rings.map(r => ({ half: r.half })),
-    credits: [
-      'Elevation: USGS 3DEP',
-      'Imagery: USDA NAIP (public domain), via Microsoft Planetary Computer and USGS',
-      'Tree heights: Meta and World Resources Institute, canopy height map v2',
-      'Roads, water, buildings: © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles',
-      'Buildings: FEMA USA Structures',
-      cover.code
-        ? 'Conifer or broadleaf: USGS NLCD 2021 land cover'
-        : 'Conifer or broadleaf: guessed from the photo, the NLCD server did not answer',
-    ],
+    falls: running.falls.map(w => ({
+      x: +w.x.toFixed(1),
+      z: +(-w.y).toFixed(1),
+      drop: Math.round(w.top - w.foot),
+    })),
+    credits: credits({ landCover: !!cover.code, lidar: laser?.from ?? [] }),
     seconds: 0,
   };
   meta.seconds = +((Date.now() - t0) / 1000).toFixed(1);

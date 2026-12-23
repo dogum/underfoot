@@ -18,10 +18,11 @@ Everything lives in `lab/square-3d/` of the underfoot repo (branch `experiment/s
    lab/square-3d/make.sh --at 37.747,-119.592 --km 3 --name "Yosemite Valley" --page
    ```
 
-   About 45 seconds the first time, 15 to 25 after that. It writes `out/<name>.glb` (any 3D program), `out/<name>.json` (what is in it) and, with `--page`, `out/<name>.html` (one file, opens with a double click).
+   About 45 seconds the first time, or two minutes where there is lidar to read, and 15 to 60 after that. It writes `out/<name>.glb` (any 3D program), `out/<name>.json` (what is in it) and, with `--page`, `out/<name>.html` (one file, opens with a double click).
 5. **Read the log.** Lines that change what you should tell the person:
    - `no land-cover map today`: conifer or broadleaf is a guess. Run it again later.
    - `country out to ... missing`: a ring of the surroundings failed to load, so it is coarser there. Run it again.
+   - `lidar: ...`: which surveys were read, and how many buildings have their real shape. With no such line every roof is a guess from the outline.
    - `no NAIP photo covers the whole square`: outside the lower 48, or on the coast. Move or shrink the square.
 6. **Look at it before saying it worked.** Start `node lab/square-3d/serve.mjs` and run `node lab/square-3d/shots.mjs <name> <folder>`, then open the pictures. Check for black patches, trees in water, and buildings floating or buried.
 7. **Hand over** the pictures and the file, with the counts from the `.json` and the limits below that apply.
@@ -30,8 +31,8 @@ To let a person choose the square themselves, start `serve.mjs` and give them ht
 
 ## Say these plainly
 
-- Measured: ground shape, tree positions and heights, building outlines, road routes, the photo's colours, the sun's place in the photo.
-- Guessed: building heights where `counts.guessed` says so, every wall's colour and windows, the exact species of a tree, anything under a tree or a bridge.
+- Measured: ground shape, tree positions and heights, building outlines, road routes, where a waterfall is and how far it drops, the photo's colours, the sun's place in the photo. With lidar also roof shapes, building heights, bridge decks, arches and cables.
+- Guessed: building heights where `counts.guessed` says so, every wall's colour and windows, the exact species of a tree, anything under a tree or a bridge, how much water a stream carries.
 - Cliffs are stretched from a photo taken from above, with grain added.
 
 ## When changing the code

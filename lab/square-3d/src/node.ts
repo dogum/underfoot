@@ -6,6 +6,7 @@ import { useNode } from '../../../src/headless/node';
 import { build } from './build';
 import type { Ask } from './build';
 import { trim, useCache } from './net';
+export { keepTile } from './cloud';
 
 let enc:
   | ((d: { data: Uint8ClampedArray; width: number; height: number }, o: object) => Promise<ArrayBuffer>)
@@ -24,6 +25,7 @@ export async function makeScene(a: Omit<Ask, 'jpeg'> & { cacheDir?: string | nul
   }
   const made = await build({
     ...a,
+    tiles: dir,
     jpeg: async (rgb, width, height, quality) => {
       const d = new Uint8ClampedArray(width * height * 4);
       for (let i = 0; i < width * height; i++) {
