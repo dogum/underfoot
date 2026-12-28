@@ -12,7 +12,7 @@ import { toUTM } from '../../../src/core/utm';
 import type { Frame, Grid } from './frame';
 import { sample } from './frame';
 import { head, points } from './laz';
-import { at, blank, choose, drop, flown, mend, patch, settle, STEP } from './lidar';
+import { affordable, at, blank, choose, drop, flown, mend, patch, settle, STEP } from './lidar';
 import type { Heights, Survey } from './lidar';
 import { bytes, json, kept, keep } from './net';
 import type { Found, Job } from './worker';
@@ -68,7 +68,16 @@ class Crew {
 }
 
 /** one survey's points over the square, into `H`; says how many */
-async function read(s: Survey, f: Frame, half: number, H: Heights, ground: Grid, crew: Crew, most: number) {
+async function read(
+  s: Survey,
+  f: Frame,
+  half: number,
+  H: Heights,
+  ground: Grid,
+  crew: Crew,
+  most: number,
+  say: (s: string) => void,
+) {
   const base = `${ARCHIVE}${s.name}/`,
     e = await json(base + 'ept.json'),
     W = e.bounds[3] - e.bounds[0],
@@ -93,8 +102,10 @@ async function read(s: Survey, f: Frame, half: number, H: Heights, ground: Grid,
   };
   await walk('0-0-0-0');
   nodes.sort((a, b) => a.depth - b.depth);
+  const all = nodes.length;
+  nodes.splice(affordable(nodes, most));
   const count = nodes.reduce((m, n) => m + n.n, 0);
-  if (count > most) throw new Error(`${(count / 1e6).toFixed(0)} million points is more than it will read`);
+  if (nodes.length < all) say(`lidar: ${s.name} is denser than needed, its finest points are skipped`);
   if (count < 0.7 * (2 * half) ** 2 * 0.2) return { count, fit: null };
   let fit: ReturnType<typeof settle> = null;
   const wait: Found[] = [],
@@ -277,7 +288,7 @@ export async function lidar(
       if (old) part = unpack(old);
       else {
         part = blank(half, low, H.d);
-        const got = await read(s, f, half, part, ground, crew!, 160e6);
+        const got = await read(s, f, half, part, ground, crew!, 160e6, say);
         if (!got.fit) {
           say(`lidar: ${s.name} is too thin here`);
           continue;

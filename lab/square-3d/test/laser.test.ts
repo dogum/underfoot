@@ -3,7 +3,7 @@ import { chain } from '../src/features';
 import type { Road } from '../src/features';
 import { frame } from '../src/frame';
 import { shaded } from '../src/grove';
-import { at, blank, choose, drop, flown, mend, patch, settle } from '../src/lidar';
+import { affordable, at, blank, choose, drop, flown, mend, patch, settle } from '../src/lidar';
 import { clear, lift, offshore, shadeMap } from '../src/relight';
 import { pieces } from '../src/outline';
 import { area, survey } from '../src/roofs';
@@ -70,6 +70,18 @@ describe('laser heights', () => {
     expect(metres?.add).toBeCloseTo(0.4, 5);
     expect(settle([[1, 1]])).toBeNull();
   });
+});
+
+describe('a survey with too many points', () => {
+  const levels = [
+    { n: 10, depth: 0 },
+    { n: 20, depth: 1 },
+    { n: 20, depth: 1 },
+    { n: 80, depth: 2 },
+    { n: 80, depth: 2 },
+  ];
+  it('is read whole when it fits', () => expect(affordable(levels, 210)).toBe(5));
+  it('loses its finest level, never part of one', () => expect(affordable(levels, 200)).toBe(3));
 });
 
 describe('which survey', () => {

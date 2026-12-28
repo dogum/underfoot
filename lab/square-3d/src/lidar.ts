@@ -154,3 +154,15 @@ export function settle(pairs: [number, number][]): { unit: number; add: number; 
   }
   return best;
 }
+
+/** how many of a survey's files to read, coarsest first: whole levels only, so the detail is even across the square */
+export function affordable(nodes: { n: number; depth: number }[], most: number): number {
+  let sum = 0,
+    keep = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    sum += nodes[i].n;
+    if (sum > most) break;
+    if (i + 1 === nodes.length || nodes[i + 1].depth > nodes[i].depth) keep = i + 1;
+  }
+  return keep;
+}
