@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Square to 3D</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <section id="pick" hidden>
+      <div id="map"></div>
+      <div class="card" id="ask">
+        <h1>Pick a square</h1>
+        <p>Drag the map. The square is what gets built. US only.</p>
+        <label
+          >Find a place
+          <input id="find" type="search" maxlength="120" placeholder="a name, or 37.747, -119.592"
+        /></label>
+        <div id="found"></div>
+        <div class="two" role="group" aria-label="Map style">
+          <button data-base="USGSTopo" aria-pressed="true">Map</button
+          ><button data-base="USGSImageryOnly" aria-pressed="false">Photo</button>
+        </div>
+        <label
+          >Side <output id="kmv">2.0 km</output
+          ><input id="km" type="range" min="0.5" max="4" step="0.5" value="2"
+        /></label>
+        <label>Name <input id="name" type="text" maxlength="60" placeholder="optional" /></label>
+        <button id="go" class="main">Build it in 3D</button>
+        <pre id="log" aria-live="polite"></pre>
+        <div id="made"></div>
+      </div>
+    </section>
+    <section id="hud" hidden>
+      <header>
+        <h1 id="title"></h1>
+        <p id="facts"></p>
+      </header>
+      <nav>
+        <button id="tour" title="Fly around (T)">Fly</button>
+        <button id="walk" title="Stand on the ground (G)">Walk</button>
+        <button id="home" title="Back to the overview (H)">Overview</button>
+        <label class="sun"
+          >Sun <input id="hour" type="range" min="5" max="22" step="0.05" /><output id="hourv"></output
+        ></label>
+        <button data-layer="trees" aria-pressed="true">Trees</button>
+        <button data-layer="built" aria-pressed="true">Built</button>
+        <button data-layer="photo" aria-pressed="true">Photo</button>
+        <button id="sound" aria-pressed="false" title="What it might sound like (M)">Sound</button>
+        <button id="back" hidden>New square</button>
+      </nav>
+      <p id="how"></p>
+      <details>
+        <summary>Sources</summary>
+        <p id="credits"></p>
+      </details>
+    </section>
+    <div id="wait"><p>Loading the scene…</p></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

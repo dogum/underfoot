@@ -19,3 +19,12 @@ jobs:
         with:
           name: underfoot-html
           path: dist-single/underfoot.html
+  square:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm ci --prefix lab/square-3d
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npm run square:check

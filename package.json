@@ -46,7 +46,9 @@
     "field": "node scripts/validate-field.mjs",
     "years": "node scripts/validate-years.mjs",
     "batch": "node scripts/validate-batch.mjs",
-    "mcp": "node scripts/validate-mcp.mjs"
+    "mcp": "node scripts/validate-mcp.mjs",
+    "square": "lab/square-3d/make.sh && node lab/square-3d/serve.mjs",
+    "square:check": "lab/square-3d/make.sh && vitest run --config lab/square-3d/vitest.config.ts"
   },
   "engines": {
     "node": ">=20"
