@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Experiment: a square on the map becomes a 3D scene. Kept apart from the app's own dependencies.",
+  "description": "A square on the map becomes a 3D scene. Kept apart from the app's own dependencies.",
   "dependencies": {
     "laz-perf": "^0.0.7",
     "three": "^0.188.0"

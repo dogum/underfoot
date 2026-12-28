@@ -49,6 +49,24 @@ Phone fixes wander 3–10 m. Choose ±3, ±5 or ±10 m and the answer becomes th
 
 At the Ansel Adams Gallery the exact coordinate says building (93%). At ±3 m it's 87%, at ±5 m 72%, and at ±10 m it spreads to 40% building and 30% forest, from the trees around it.
 
+## A square of it, in 3D
+
+Pick a square on a map, up to 5 km a side, and get it back as a scene you can fly over and walk through. The ground, the aerial photo, the roads and rivers, each building and each tree come from free public data. Where a laser survey has been flown, roofs, bridges and trees have their measured shapes. It works anywhere in the lower 48 states.
+
+![Yosemite Falls and the cliffs around it, built from public data](docs/assets/square-yosemite.jpg)
+
+<p>
+<img src="docs/assets/square-pittsburgh.jpg" width="49%" alt="Downtown Pittsburgh behind the yellow arch of the Fort Pitt Bridge">
+<img src="docs/assets/square-harpers-ferry.jpg" width="49%" alt="Harpers Ferry between its two rivers">
+</p>
+
+```bash
+npm install && npm install --prefix lab/square-3d
+npm run square       # then open http://127.0.0.1:8790 and pick a square
+```
+
+It runs on your computer, beside the app, and takes from under a minute to a few minutes a square. Walls and windows are invented, and houses under dense trees get plain roofs. [How it works, and its limits](lab/square-3d/README.md).
+
 ## Every source on the table
 
 <img src="docs/assets/ledger.jpg" width="300" align="right" alt="The evidence ledger, every source expanded">
@@ -153,6 +171,7 @@ npm run trails       # the real-trail validation (docs/validation.md)
 npm run spots        # 36 places abroad, labelled from imagery (docs/validation.md)
 npm run years        # the time machine on places whose history is known
 npm run batch        # 500 points read as a batch (add -- --live for the live network)
+npm run square       # a square of the map in 3D (lab/square-3d)
 ```
 
 `npm run build` writes the site to `dist/` (deployed to GitHub Pages from `main`), the offline file to `dist-single/underfoot.html` (attached to each release), and the headless reader and the MCP server to `dist-headless/`. In the browser console, `underfoot` exposes the state, the engine and the parsers.
@@ -174,6 +193,7 @@ tests/unit      engine fixtures and parsers (Vitest)
 tests/e2e       browser tests (Playwright)
 tests/fixtures  ten National Park Service trails as GPX, 36 labelled places abroad
 scripts/        README images, trail fixtures, the trail, places-abroad and field-map checks, the community refit
+lab/square-3d   a square of the map as a 3D scene, with its own dependencies
 supabase/       the community store's table and rules (not switched on yet)
 docs/           method, validation, go / slow / no-go, architecture, community weights, roadmap
 ```
@@ -224,6 +244,7 @@ The code is MIT-licensed. The data each source returns stays under its provider'
 - World cover: Sentinel-2 10m Land Use/Land Cover by Impact Observatory, Microsoft and Esri, read through Esri's image service under [Esri's terms of use](https://www.esri.com/en-us/legal/terms/full-master-agreement)
 - Soils: USDA NRCS Soil Survey Geographic Database (SSURGO), through [Soil Data Access](https://sdmdataaccess.sc.egov.usda.gov)
 - Geocoding: [Nominatim](https://nominatim.org) (ODbL data; the app keeps to its one-request-a-second policy)
+- Square to 3D: USGS 3DEP elevation and lidar, USDA NAIP photos through Microsoft Planetary Computer, USGS imagery, and the canopy height map by Meta and the World Resources Institute, with the OpenStreetMap, FEMA and NLCD data above
 - Past imagery: Esri World Imagery Wayback (Esri, Maxar, Earthstar Geographics and the GIS user community), under [Esri's terms of use](https://www.esri.com/en-us/legal/terms/full-master-agreement)
 - Basemaps: Esri Dark Gray Canvas (Esri, HERE, Garmin, © OpenStreetMap contributors), © OpenTopoMap (CC BY-SA)
 

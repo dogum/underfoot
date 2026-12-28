@@ -1,11 +1,11 @@
 # Square to 3D
 
-An experiment: pick a square on the map, get it back as a 3D scene you can fly over and walk through. Free public data, no keys. It is separate from the app: its own `package.json`, and nothing in `src/` changed.
+Pick a square on the map, get it back as a 3D scene you can fly over and walk through. Free public data, no keys. It is part of Underfoot but separate from the app: it has its own `package.json`, and shares no code with `src/`.
 
 ```bash
 npm install && npm install --prefix lab/square-3d
-lab/square-3d/make.sh                 # type check and build
-node lab/square-3d/serve.mjs          # then open http://127.0.0.1:8790 and pick a square
+npm run square                        # build, then open http://127.0.0.1:8790 and pick a square
+npm run square:check                  # type check, build and unit tests
 ```
 
 Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "Harpers Ferry" --page`. `SKILL.md` is the same routine written for an agent.

@@ -151,6 +151,12 @@ Not in M7: a hosted server, and marks sent in by agents. Both wait for traffic. 
 
 ---
 
+## Square to 3D
+
+Added beside the milestones: a square of the lower 48 states as a 3D scene, built on your own computer from free public data ([lab/square-3d](../lab/square-3d/README.md)). It has been built and checked by eye at Yosemite Valley, Harpers Ferry, Pittsburgh and Lower Manhattan. What comes next is being planned.
+
+---
+
 ## Data sources for the roadmap
 
 Each was checked on 2026-10-07: free, no key, and readable from a browser page.

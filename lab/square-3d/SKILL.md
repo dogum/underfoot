@@ -5,7 +5,7 @@ description: Turn a square of the United States (0.3 to 5 km a side) into a real
 
 # A square of the map in 3D
 
-Everything lives in `lab/square-3d/` of the underfoot repo (branch `experiment/square-to-3d`). No keys or accounts. Run from the repo root.
+Everything lives in `lab/square-3d/` of the underfoot repo. No keys or accounts. Run from the repo root.
 
 ## Steps
 
