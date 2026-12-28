@@ -194,6 +194,12 @@ summary {
   box-shadow: 0 0 0 4000px rgb(8 10 9 / 0.5);
   pointer-events: none;
 }
+#map .sq canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 #map .at {
   position: absolute;
   right: 8px;
@@ -230,16 +236,107 @@ summary {
   width: 100%;
   cursor: auto;
 }
-#log {
-  margin: 0;
-  font:
-    11.5px/1.5 ui-monospace,
-    monospace;
-  color: var(--dim);
-  white-space: pre-wrap;
+#work {
+  gap: 14px;
 }
-#log:empty {
+#work .where {
+  color: var(--dim);
+  font-size: 13px;
+}
+.clock b {
+  color: var(--ink);
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.clock span {
+  color: var(--dim);
+  margin-left: 4px;
+}
+#work ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#work li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-content: start;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+}
+#work li b {
+  font-weight: 600;
+}
+#work li em {
+  grid-column: 2;
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+#work li.on,
+#work li.ok {
+  color: var(--ink);
+}
+#work li::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border: 2px solid var(--dim);
+  border-radius: 50%;
+}
+#work li.on::before {
+  border-color: var(--amber);
+  background: var(--amber);
+}
+#work li.ok::before,
+#work li.none::before {
+  content: '✓';
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  color: var(--amber);
+  font-weight: 700;
+}
+#work li.none::before {
+  content: '–';
+  color: var(--dim);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #work li.on::before {
+    animation: wait 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes wait {
+    to {
+      opacity: 0.35;
+    }
+  }
+}
+.notes p {
+  font-size: 13px;
+  color: #ffd590;
+}
+.notes:empty {
   display: none;
+}
+#work details {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+#work pre {
+  margin: 6px 0 0;
+  max-height: 160px;
+  overflow: auto;
+  font:
+    11px/1.5 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
 }
 #made {
   display: grid;
@@ -264,6 +361,21 @@ summary {
     right: 10px;
     top: 10px;
     width: auto;
+  }
+  #work {
+    gap: 8px;
+    padding: 14px;
+  }
+  #work ol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+  }
+  #work details {
+    display: none;
+  }
+  .clock b {
+    font-size: 30px;
   }
 }
 #found {

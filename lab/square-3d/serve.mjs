@@ -44,13 +44,18 @@ createServer((q, r) => {
         return (say({ error: 'unreadable request' }), r.end());
       }
       busy = true;
-      const c = spawn(process.execPath, [
-        '--max-old-space-size=8192',
-        join(here, 'scene.mjs'),
-        `--at=${+a.lat},${+a.lon}`,
-        `--km=${+a.km}`,
-        ...(a.name ? [`--name=${String(a.name).slice(0, 60)}`] : []),
-      ]);
+      const c = spawn(
+        process.execPath,
+        [
+          '--max-old-space-size=8192',
+          join(here, 'scene.mjs'),
+          `--at=${+a.lat},${+a.lon}`,
+          `--km=${+a.km}`,
+          ...(a.name ? [`--name=${String(a.name).slice(0, 60)}`] : []),
+        ],
+        { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] },
+      );
+      c.on('message', say);
       let done = '',
         err = '';
       c.stdout.on('data', d => (done += d));

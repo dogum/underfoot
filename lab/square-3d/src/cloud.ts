@@ -77,6 +77,7 @@ async function read(
   crew: Crew,
   most: number,
   say: (s: string) => void,
+  peek: (H: Heights, points: number) => void,
 ) {
   const base = `${ARCHIVE}${s.name}/`,
     e = await json(base + 'ept.json'),
@@ -114,14 +115,18 @@ async function read(
       for (let i = 0; i < m.kind.length; i++)
         drop(H, m.xyz[i * 3], m.xyz[i * 3 + 1], m.xyz[i * 3 + 2] * fit!.unit + fit!.add, !!(m.kind[i] & 1));
     };
-  let i = 0;
+  let i = 0,
+    got = 0;
   const one = async () => {
     while (i < nodes.length) {
       const id = i++,
         file = await bytes(`${base}ept-data/${nodes[id].key}.laz`, { keep: false, timeout: 60000 }),
         m = await crew.run({ id, file: file.slice(), mx: f.mx, my: f.my, k: f.k, half });
-      if (fit) put(m);
-      else {
+      got += nodes[id].n;
+      if (fit) {
+        put(m);
+        peek(H, got);
+      } else {
         wait.push(m);
         for (let q = 0; q < m.kind.length; q += 3)
           if (m.kind[q] & 2) pairs.push([m.xyz[q * 3 + 2], sample(ground, m.xyz[q * 3], m.xyz[q * 3 + 1])]);
@@ -256,7 +261,9 @@ export async function lidar(
   ground: Grid,
   dir: string | null,
   say: (s: string) => void,
-): Promise<{ H: Heights; from: string[]; cover: number } | null> {
+  /** the pictures so far, while a survey is being read */
+  peek: (H: Heights, points: number) => void = () => {},
+): Promise<{ H: Heights; from: string[]; cover: number; points: number } | null> {
   let low = Infinity;
   for (const z of ground.v) low = Math.min(low, z);
   low = Math.floor(low) - 20;
@@ -280,6 +287,8 @@ export async function lidar(
   }
   const pick = mine ? [] : choose(await list(), f, half - f.size / 2);
   const crew = pick.length ? new Crew(4) : null;
+  /* 0 when every survey came from the cache, which keeps only their heights */
+  let points = 0;
   try {
     for (const s of pick.slice(0, 3)) {
       const key = `lidar|2|${s.name}|${f.lat}|${f.lon}|${half}|${H.d}|${low}`,
@@ -288,7 +297,7 @@ export async function lidar(
       if (old) part = unpack(old);
       else {
         part = blank(half, low, H.d);
-        const got = await read(s, f, half, part, ground, crew!, 160e6, say);
+        const got = await read(s, f, half, part, ground, crew!, 160e6, say, peek);
         if (!got.fit) {
           say(`lidar: ${s.name} is too thin here`);
           continue;
@@ -296,6 +305,7 @@ export async function lidar(
         say(
           `lidar: ${s.name}, ${(got.count / 1e6).toFixed(1)} million points, ground within ${got.fit.spread.toFixed(2)} m of the survey's${got.fit.unit === 1 ? '' : ' (it was in feet)'}`,
         );
+        points += got.count;
         keep(key, pack(part));
       }
       if (patch(H, part) > 0.005) from.push(s.name);
@@ -307,5 +317,5 @@ export async function lidar(
   mend(H);
   let n = 0;
   for (const v of H.top) if (v) n++;
-  return { H, from, cover: n / H.top.length };
+  return { H, from, cover: n / H.top.length, points };
 }

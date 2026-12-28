@@ -1,7 +1,9 @@
 /** Moving around: orbit from above, fly a slow circle, or stand on the ground and walk. */
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 
+/** for people who asked their computer for less movement */
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export type Mode = 'orbit' | 'fly' | 'walk';
 export class Eye {
   readonly cam: PerspectiveCamera;
@@ -11,6 +13,8 @@ export class Eye {
   private yaw = 0;
   private pitch = 0;
   private t = 0;
+  /** on the way from straight above to the overview */
+  private glide: { t: number; from: Spherical; to: Spherical; a: Vector3; b: Vector3 } | null = null;
   private drag: { x: number; y: number } | null = null;
   onMode: (m: Mode) => void = () => {};
   /** where a step from one place to another really ends, with trunks and walls in the way */
@@ -33,7 +37,10 @@ export class Eye {
       maxDistance: size * 3,
       zoomToCursor: true,
     });
+    for (const k of ['pointerdown', 'wheel'] as const)
+      el.addEventListener(k, () => (this.glide = null), { passive: true });
     addEventListener('keydown', e => {
+      this.glide = null;
       if ((e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'text')
         return;
       this.keys.add(e.code);
@@ -95,6 +102,23 @@ export class Eye {
     this.cam.position.set(best.x, best.y, best.z);
     this.set('orbit');
   }
+  /** straight above, north up, with the square's side `share` of the window's height; then down to the overview when `go` is called */
+  arrive(share: number): () => void {
+    /* the square's usual height: a tower in the middle would put the eye too high */
+    let mean = 0;
+    for (let i = 0; i < 81; i++)
+      mean += this.ground((((i % 9) - 4) / 9) * this.size, ((((i / 9) | 0) - 4) / 9) * this.size) / 81;
+    const b = this.orbit.target.clone(),
+      to = new Spherical().setFromVector3(this.cam.position.clone().sub(b)),
+      a = new Vector3(0, mean, 0),
+      up = this.size / (2 * Math.tan((this.cam.fov * Math.PI) / 360) * share);
+    if (calm()) return () => {};
+    this.place([0, a.y + up, up * 1e-3], a.toArray());
+    const from = new Spherical(up, 1e-3, 0);
+    /* the short way round */
+    to.theta = Math.atan2(Math.sin(to.theta), Math.cos(to.theta));
+    return () => (this.glide = { t: 0, from, to, a, b });
+  }
   place(p: number[], t: number[]) {
     this.set('orbit');
     this.cam.position.fromArray(p);
@@ -110,6 +134,7 @@ export class Eye {
     this.step(0);
   }
   set(m: Mode) {
+    this.glide = null;
     if (m === this.mode) return;
     const was = this.mode;
     this.mode = m;
@@ -132,6 +157,17 @@ export class Eye {
   step(dt: number) {
     const c = this.cam;
     if (this.mode === 'orbit') {
+      const g = this.glide;
+      if (g) {
+        g.t = Math.min(1, g.t + dt / 6);
+        const u = g.t * g.t * g.t * (g.t * (g.t * 6 - 15) + 10),
+          mix = (k: 'radius' | 'phi' | 'theta') => MathUtils.lerp(g.from[k], g.to[k], u);
+        this.orbit.target.lerpVectors(g.a, g.b, u);
+        c.position
+          .setFromSpherical(new Spherical(mix('radius'), mix('phi'), mix('theta')))
+          .add(this.orbit.target);
+        if (g.t === 1) this.glide = null;
+      }
       this.orbit.update();
       const h = this.size / 2,
         inside = Math.abs(c.position.x) < h && Math.abs(c.position.z) < h,

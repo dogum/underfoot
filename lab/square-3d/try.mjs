@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 /** Drives the page as a person would: picks a square on the map, builds it, then uses every control. */
 import { chromium } from 'playwright';
-const out = process.argv[2] ?? 'lab/square-3d/out/shots',
+const page = `http://127.0.0.1:${process.env.PORT || 8790}/`,
+  out = process.argv[2] ?? 'lab/square-3d/out/shots',
   b = await chromium.launch({
     channel: 'chromium',
     args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'],
   }),
   p = await b.newPage({ viewport: { width: 1280, height: 760 } });
 let bad = 0;
+/* a browser that stops answering must not keep this waiting for ever */
+setTimeout(() => (console.log('FAIL out of time'), process.exit(1)), 240000).unref();
 const ok = (what, v) => (console.log((v ? 'ok   ' : 'FAIL ') + what), v || bad++);
 p.on('pageerror', e => ok('page error: ' + e.message, false));
 p.on('console', m => m.type() === 'error' && ok('console: ' + m.text().slice(0, 200), false));
-await p.goto('http://127.0.0.1:8790/');
+await p.goto(page);
 await p.waitForTimeout(1800);
 ok(
   'map tiles drawn',
@@ -56,13 +59,58 @@ await p.waitForTimeout(900);
 await p.locator('#name').fill('Picked by hand');
 await p.screenshot({ path: out + '/pick.jpg', type: 'jpeg', quality: 88 });
 await p.locator('#go').click();
+const work = () =>
+  p.evaluate(() => ({
+    clock: document.querySelector('.clock').textContent,
+    rows: [...document.querySelectorAll('#work li')].map(l => [
+      l.className,
+      l.querySelector('em').textContent,
+    ]),
+    log: document.querySelector('#work pre').textContent.length,
+    /* how much of the square has something drawn in it that isn't the dark it starts as */
+    lit: (() => {
+      const c = document.querySelector('.sq canvas'),
+        d = c?.getContext('2d').getImageData(0, 0, 1000, 1000).data;
+      let n = 0;
+      if (d) for (let i = 0; i < d.length; i += 400) n += d[i] + d[i + 1] + d[i + 2] > 120;
+      return d ? n / (d.length / 400) : 0;
+    })(),
+    /* the scene's first view: over the middle, looking straight down, north up */
+    over: window.world && [...world.eye.cam.position.toArray(), world.eye.cam.up.y],
+  }));
 await p.waitForTimeout(1500);
-ok('progress shown while it builds', (await p.locator('#log').textContent()).length > 10);
-const t = Date.now();
-await p.waitForFunction(() => window.world, null, { timeout: 90000 });
+const t = Date.now(),
+  seen = [];
+ok('the square and the way to change it give way to the build', !(await p.locator('#ask').isVisible()));
+await p.mouse.move(900, 500);
+await p.mouse.wheel(0, -400);
+while (Date.now() - t < 150000 && !(await p.locator('#title').isVisible())) {
+  seen.push(await work());
+  await p.waitForTimeout(250);
+}
+const last = seen.at(-1);
+ok(
+  `every source ends with what it found (${last.rows.map(r => r[1]).join(' | ')})`,
+  last.rows.length === 6 &&
+    last.rows.every(([c, s]) => /ok|none/.test(c) && !/waiting|reading|finding/.test(s)),
+);
+ok('the clock runs', new Set(seen.map(s => s.clock.split(' ')[0])).size > 3 && last.clock.endsWith('done'));
+const lit = Math.max(...seen.map(s => s.lit));
+ok(`the square fills in (${(lit * 100).toFixed(0)}% drawn)`, seen[0].lit < lit && lit > 0.8);
+ok('the log is there for whoever wants it', last.log > 100);
+const high = seen.find(s => s.over)?.over;
+ok('the scene starts straight above the square', !!high && Math.hypot(high[0], high[2]) < high[1] * 0.01);
 ok(
   `scene opens by itself (${((Date.now() - t) / 1000).toFixed(0)} s)`,
-  (await p.locator('#title').textContent()) === 'Picked by hand',
+  (await p.locator('#title').textContent()) === 'Picked by hand' && p.url().includes('?scene='),
+);
+await p.waitForTimeout(7000);
+ok(
+  'and comes down to the overview',
+  await p.evaluate(() => {
+    const c = world.eye.cam.position;
+    return Math.hypot(c.x, c.z) > world.meta.size * 0.3;
+  }),
 );
 const state = () =>
   p.evaluate(() => ({
@@ -226,6 +274,25 @@ await p.locator('#back').click();
 await p.waitForTimeout(1500);
 ok('New square returns to the map', await p.locator('#pick').isVisible());
 await p.screenshot({ path: out + '/phone-pick.jpg', type: 'jpeg', quality: 88 });
+/* a build that fails says why, and gives the map back */
+await p.route('**/build', r =>
+  r.fulfill({ body: '{"log":"  0.4s  map read"}\n{"error":"no aerial photo of this place"}\n' }),
+);
+await p.locator('#go').click();
+await p.locator('#work button').waitFor();
+await p.waitForTimeout(200);
+ok(
+  'a failed build says why',
+  (await p.locator('.notes').textContent()).includes('no aerial photo') &&
+    (await work()).clock.endsWith('stopped'),
+);
+ok('the build fits a phone', await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+await p.screenshot({ path: out + '/phone-failed.jpg', type: 'jpeg', quality: 88 });
+await p.locator('#work button').click();
+ok(
+  'and gives the map back',
+  (await p.locator('#ask').isVisible()) && !(await p.locator('.sq canvas').count()),
+);
 await b.close();
 console.log(bad ? `${bad} failed` : 'all passed');
 process.exit(bad ? 1 : 0);

@@ -1,12 +1,16 @@
 /** The map the square is picked from: USGS's topographic map or its photo, both public domain. */
 import { merc } from '../../../src/core/geo';
 import { nomSearch } from '../../../src/data/nominatim';
+import type { Step } from '../src/steps';
+import { calm } from './eye';
+import { Progress } from './progress';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!,
   TILE = (base: string, z: number, x: number, y: number) =>
     `https://basemap.nationalmap.gov/arcgis/rest/services/${base}/MapServer/tile/${z}/${y}/${x}`;
 
-export function pick() {
+/** `arrive` opens a scene that was just built; it calls back when it's ready to be shown */
+export function pick(arrive: (slug: string, ready: () => Promise<void>) => Promise<void>) {
   const map = $('#map'),
     sq = document.createElement('div'),
     at = document.createElement('div'),
@@ -18,7 +22,8 @@ export function pick() {
   let base = 'USGSTopo',
     z = 13,
     lat = 37.747,
-    lon = -119.592;
+    lon = -119.592,
+    busy = false;
   const draw = () => {
       const W = map.clientWidth,
         H = map.clientHeight,
@@ -59,6 +64,7 @@ export function pick() {
   map.append(sq, at);
   let hold: { x: number; y: number } | null = null;
   map.onpointerdown = e => {
+    if (busy) return;
     hold = { x: e.clientX, y: e.clientY };
     map.setPointerCapture(e.pointerId);
   };
@@ -73,6 +79,7 @@ export function pick() {
     'wheel',
     e => {
       e.preventDefault();
+      if (busy) return;
       spun += e.deltaY;
       if (Math.abs(spun) < 60) return;
       z = Math.min(16, Math.max(5, z - Math.sign(spun)));
@@ -120,12 +127,22 @@ export function pick() {
   addEventListener('resize', draw);
   draw();
   void list();
+  /** the build's own screen: the map closes in on the square, and holds still */
+  const watch = () => {
+    const W = map.clientWidth,
+      H = map.clientHeight,
+      room = W > 700 ? Math.min(W - 400, H) - 60 : Math.min(W - 24, H * 0.55);
+    busy = true;
+    for (z = 16; z > 8 && (+km.value * 1000) / merc.mpp(lat, z) > room;) z--;
+    draw();
+    $('#ask').hidden = true;
+    const name = $<HTMLInputElement>('#name').value.trim(),
+      side = `${+km.value} × ${+km.value} km`,
+      at = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+    return new Progress($('#work'), sq, name || at, name ? `${side} at ${at}` : side, +km.value * 1000);
+  };
   $('#go').onclick = async () => {
-    const start = $<HTMLButtonElement>('#go'),
-      log = $('#log');
-    start.disabled = true;
-    start.textContent = 'Building…';
-    log.textContent = '';
+    const show = watch();
     try {
       const r = await fetch('/build', {
           method: 'POST',
@@ -138,7 +155,8 @@ export function pick() {
           }),
         }),
         rd = r.body!.pipeThrough(new TextDecoderStream()).getReader();
-      let rest = '';
+      let rest = '',
+        made = '';
       for (;;) {
         const { value, done } = await rd.read();
         if (done) break;
@@ -146,18 +164,41 @@ export function pick() {
         const lines = rest.split('\n');
         rest = lines.pop()!;
         for (const l of lines) {
-          const m = JSON.parse(l) as { log?: string; done?: string; error?: string };
-          if (m.log) log.textContent += m.log + '\n';
+          const m = JSON.parse(l) as { log?: string; step?: Step; done?: string; error?: string };
+          if (m.log) show.log(m.log);
+          if (m.step) show.take(m.step);
           if (m.error) throw new Error(m.error);
-          if (m.done) return void (location.search = '?scene=' + encodeURIComponent(m.done));
+          if (m.done) made = m.done;
         }
       }
+      if (!made) throw new Error('the connection to the builder was lost');
+      await show.finish();
+      await arrive(made, () => fill(map, sq));
+      show.end();
     } catch (e) {
-      log.textContent += 'Stopped: ' + (e as Error).message + '\n';
+      show.fail((e as Error).message, () => {
+        busy = false;
+        $('#ask').hidden = false;
+        draw();
+      });
     }
-    start.disabled = false;
-    start.textContent = 'Build it in 3D';
   };
+}
+/** the map grows until the square is as tall as the window, where the scene's first view waits */
+async function fill(map: HTMLElement, sq: HTMLElement) {
+  const b = sq.getBoundingClientRect(),
+    k = Math.min(innerWidth, innerHeight) / b.width,
+    x = b.left + b.width / 2,
+    y = b.top + b.height / 2;
+  $('#work').animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm() ? 0 : 500, fill: 'forwards' });
+  map.style.transformOrigin = `${x}px ${y}px`;
+  await map.animate(
+    [
+      { transform: 'none' },
+      { transform: `translate(${innerWidth / 2 - x}px, ${innerHeight / 2 - y}px) scale(${k})` },
+    ],
+    { duration: calm() ? 0 : 1300, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'forwards' },
+  ).finished;
 }
 async function list() {
   const made = (await fetch('/scenes')
