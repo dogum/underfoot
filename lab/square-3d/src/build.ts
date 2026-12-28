@@ -26,6 +26,8 @@ import { water } from './streams';
 import { errors, fit, normals } from './terrain';
 import { photoSun } from './trees';
 import { stats } from './net';
+import { Steps } from './steps';
+import type { Step } from './steps';
 
 export interface Ask {
   lat: number;
@@ -36,6 +38,8 @@ export interface Ask {
   /** the country around it, out to the horizon */
   far?: boolean;
   log?: (s: string) => void;
+  /** each layer as it's read, for a page to show */
+  step?: (s: Step) => void;
   /** where laser heights fetched by hand are kept */
   tiles?: string | null;
   jpeg: (rgb: Uint8Array, w: number, h: number, quality: number) => Promise<Uint8Array>;
@@ -51,19 +55,21 @@ export async function build(a: Ask): Promise<Built> {
     half = a.size / 2,
     N = 2049,
     P = Math.min(6144, Math.ceil(a.size / 0.6 / 16) * 16);
-  const timed = async <T>(what: string, p: Promise<T>) => {
+  const show = new Steps(a.size, a.step, a.jpeg, t0);
+  const timed = async <T>(what: string, p: Promise<T>, then?: (v: T) => void) => {
     const v = await p;
     say(`${what} read`);
+    then?.(v);
     return v;
   };
   const far = a.far === false ? Promise.resolve([]) : country(f, say);
   /* a slow server: asked now, for the square and the trees past its edge at once */
   const covered = landCover(a.lat, a.lon, half + 750);
   const [G, pic, chm, map] = await Promise.all([
-    timed('ground', ground(f, half, N)),
-    timed('photo', photo(f, P, say)),
+    timed('ground', ground(f, half, N), g => show.ground(g)),
+    timed('photo', photo(f, P, say), p => show.photo(p)),
     timed('tree heights', canopy(f)),
-    timed('map', features(f, say)),
+    timed('map', features(f, say), m => show.map(m)),
   ]);
   let lo = Infinity,
     hi = -Infinity;
@@ -77,9 +83,10 @@ export async function build(a: Ask): Promise<Built> {
 
   /* --- laser heights, where someone has flown them: real roofs, real crowns --- */
   let hidden = 0,
-    crowns = 0;
-  const laser = await lidar(f, half, G, a.tiles ?? null, say).catch(
-      e => (say(`lidar: none this time (${(e as Error).message})`), null),
+    crowns = 0,
+    failed = false;
+  const laser = await lidar(f, half, G, a.tiles ?? null, say, (H, n) => show.scan(H, n)).catch(
+      e => ((failed = true), say(`lidar: none this time (${(e as Error).message})`), null),
     ),
     plans = map.buildings.map(b => {
       if (!laser) return null;
@@ -97,6 +104,8 @@ export async function build(a: Ask): Promise<Built> {
       for (const q of p.planes) q[2] -= base;
       return p;
     });
+  if (laser) show.scan(laser.H, laser.points, laser.from);
+  else show.unscanned(failed);
   if (laser)
     say(
       `lidar: ${plans.filter(p => p).length} of ${map.buildings.length} buildings in their real shape, ${plans.reduce((m, p) => m + (p?.planes.length ?? 0), 0).toLocaleString('en')} pieces of roof; ${hidden} hidden under trees, left as the map has them, and ${crowns} crowns taken off roofs`,
@@ -167,6 +176,8 @@ export async function build(a: Ask): Promise<Built> {
   say(
     `trees: ${kind.filter(k => k === 'conifer').length.toLocaleString('en')} conifers, ${kind.filter(k => k === 'broadleaf').length.toLocaleString('en')} broadleaf (${cover.code ? mix(codes) : 'no land-cover map today: photo alone'})`,
   );
+
+  show.trees(kept, i => kind[i] === 'broadleaf');
 
   /* --- the photo, rid of what only its own morning put there --- */
   clear(pic.rgb, P, wet, 2048, a.size);
@@ -252,6 +263,7 @@ export async function build(a: Ask): Promise<Built> {
     (x, y) => on(wet, x, y),
     say,
   );
+  show.buildings(map.buildings, plans.filter(p => p).length);
   if (old.length) {
     const s = soup();
     for (const r of old) masonry(s, r, up);
@@ -331,5 +343,6 @@ export async function build(a: Ask): Promise<Built> {
   say(
     `scene: ${(out.length / 1e6).toFixed(1)} MB, ${kept.length.toLocaleString('en')} trees, ${meta.counts.triangles.toLocaleString('en')} triangles, ${stats.requests} requests (${(stats.bytes / 1e6).toFixed(0)} MB), ${stats.cached} from cache`,
   );
+  await show.sent;
   return { glb: out, meta };
 }

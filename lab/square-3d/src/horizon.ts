@@ -48,7 +48,7 @@ async function tiled(f: Frame, half: number, n: number): Promise<Photo> {
     };
     try {
       const b = await bytes(`${TILES}${z}/${y}/${x}`, { timeout: 20000, tries: 3 }),
-        p = await PLATFORM.decode!(b.slice().buffer as ArrayBuffer, 'image/jpeg');
+        p = await picture(b);
       put((i, k) => p.data[i * 4 + k]);
     } catch (e) {
       /* there are no tiles of open sea */
@@ -71,6 +71,12 @@ async function tiled(f: Frame, half: number, n: number): Promise<Photo> {
     }
   return { n, rgb, nir: null, date: '', from: 'USGS imagery tiles' };
 }
+/** blank ones come as PNG whatever was asked for */
+const picture = (b: Uint8Array) =>
+  PLATFORM.decode!(
+    b.slice().buffer as ArrayBuffer,
+    b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : 'image/jpeg',
+  );
 async function mosaic(f: Frame, half: number, n: number): Promise<Photo> {
   const rgb = new Uint8Array(n * n * 3),
     d = (2 * half) / n;
@@ -83,7 +89,7 @@ async function mosaic(f: Frame, half: number, n: number): Promise<Photo> {
     d,
     1024,
     async (b, c, r, w, h) => {
-      const p = await PLATFORM.decode!(b.slice().buffer as ArrayBuffer, 'image/jpeg');
+      const p = await picture(b);
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++)
           for (let k = 0; k < 3; k++) rgb[((r + y) * n + c + x) * 3 + k] = p.data[(y * w + x) * 4 + k];

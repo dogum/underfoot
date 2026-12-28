@@ -12,7 +12,7 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!,
     walk: 'Drag to look · W A S D to walk · Shift to run · Esc to leave',
   };
 
-async function open(data: ArrayBuffer, back: boolean) {
+async function open(data: ArrayBuffer, back: boolean, ready?: () => Promise<void>) {
   const w = await show($<HTMLCanvasElement>('#c'), data),
     m = w.meta;
   (window as unknown as { world: World }).world = w;
@@ -51,9 +51,21 @@ async function open(data: ArrayBuffer, back: boolean) {
   listen(w, $<HTMLButtonElement>('#sound'));
   $('#back').hidden = !back;
   $('#back').onclick = () => (location.href = location.pathname);
+  if (ready) {
+    const go = w.eye.arrive(Math.min(1, innerWidth / innerHeight));
+    w.frame();
+    await ready();
+    await $('#pick').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, fill: 'forwards' }).finished;
+    $('#pick').hidden = true;
+    go();
+  }
   $('#hud').hidden = false;
   $('#wait').hidden = true;
 }
+const get = (slug: string) =>
+  fetch('/scenes/' + encodeURIComponent(slug) + '.glb').then(r =>
+    r.ok ? r.arrayBuffer() : Promise.reject(new Error('no scene called ' + slug)),
+  );
 
 const said = (e: unknown) => {
   $('#wait').hidden = false;
@@ -69,12 +81,15 @@ if (inside)
     .then(b => open(b, false))
     .catch(said);
 else if (named)
-  fetch('/scenes/' + encodeURIComponent(named) + '.glb')
-    .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('no scene called ' + named))))
+  get(named)
     .then(b => open(b, true))
     .catch(said);
 else {
   $('#wait').hidden = true;
   $('#pick').hidden = false;
-  pick();
+  pick(async (slug, ready) => {
+    await open(await get(slug), true, ready);
+    history.pushState(null, '', '?scene=' + encodeURIComponent(slug));
+    addEventListener('popstate', () => location.reload());
+  });
 }

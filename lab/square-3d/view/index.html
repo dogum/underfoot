@@ -29,8 +29,21 @@
         /></label>
         <label>Name <input id="name" type="text" maxlength="60" placeholder="optional" /></label>
         <button id="go" class="main">Build it in 3D</button>
-        <pre id="log" aria-live="polite"></pre>
         <div id="made"></div>
+      </div>
+      <div class="card" id="work" hidden>
+        <div>
+          <h1></h1>
+          <p class="where"></p>
+        </div>
+        <p class="clock"><b></b> <span role="status"></span></p>
+        <ol></ol>
+        <div class="notes" role="status"></div>
+        <button>Back to the map</button>
+        <details>
+          <summary>Log</summary>
+          <pre></pre>
+        </details>
       </div>
     </section>
     <section id="hud" hidden>

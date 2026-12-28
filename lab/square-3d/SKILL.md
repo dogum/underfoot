@@ -28,7 +28,7 @@ Everything lives in `lab/square-3d/` of the underfoot repo. No keys or accounts.
 7. **For someone on a phone**, who can't open the page: `node lab/square-3d/film.mjs <name> out.mp4 "<stops>"` makes a video with sound. The header of the file explains the stops. Draft it at `SIZE=640x360` first and check that the camera never goes through a hill or a building.
 8. **Hand over** the pictures and the file, with the counts from the `.json` and the limits below that apply.
 
-To let a person choose the square themselves, start `serve.mjs` and give them http://127.0.0.1:8790.
+To let a person choose the square themselves, start `serve.mjs` and give them http://127.0.0.1:8790. The page shows each source as it's read, and says so when one is missing.
 
 ## Say these plainly
 

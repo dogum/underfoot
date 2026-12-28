@@ -36,6 +36,8 @@ Or without the map: `lab/square-3d/make.sh --at 39.3235,-77.7335 --km 3 --name "
 8. `view/` draws it: the photo with its own daylight divided out so any hour can light it, cards for near trees, pictures of those trees for far ones, sky, shadows and haze. `view/crowns.ts` holds the five tree shapes, `view/grass.ts` the grass, ferns and stones that follow you around, `view/water.ts` streams, falls and spray. After sunset windows and street lamps come on under a moon.
 9. `view/hear.ts` and `view/ears.ts` work out what there is to hear at a spot: how far the water is and how fast it falls, how many trees stand around and of which kind, roads, houses, the hour. `view/sound.ts` makes it from filtered noise and sine waves, so there are no recordings to download. It is off until the Sound button is pressed.
 
+While it builds, `src/steps.ts` turns each layer into something small as soon as it has been read, `serve.mjs` passes it on, and `view/progress.ts` draws it in the square: roads, the photo, the ground, the laser survey filling in as its points arrive, every tree, every building. The clock is the real one. Then the page moves into the scene from straight above.
+
 The sources are read once. After that the `.glb` is all the page needs, and `.cache` can be deleted; it only makes a rebuild quicker.
 
 Some surveys are not in the AWS archive, Yosemite's among them. USGS has those as LAZ tiles: `node lab/square-3d/tile.mjs <file.laz> ...` turns each into a height picture in `.cache/lidar`, which any square touching it will use. The LAZ can go after that.

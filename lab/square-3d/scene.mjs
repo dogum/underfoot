@@ -42,6 +42,8 @@ const { glb, meta } = await makeScene({
     far: !o['no-far'],
     cacheDir: join(here, '.cache'),
     cacheMB: +o['cache-mb'],
+    /* a server that started this shows each layer as it comes */
+    step: process.send ? s => process.send({ step: s }) : undefined,
     log: o.quiet ? undefined : s => console.error(s),
   }),
   slug = slugOf(meta);
