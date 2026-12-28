@@ -55,7 +55,7 @@ async function open(data: ArrayBuffer, back: boolean, ready?: () => Promise<void
     const go = w.eye.arrive(Math.min(1, innerWidth / innerHeight));
     w.frame();
     await ready();
-    await $('#pick').animate([{ opacity: 1 }, { opacity: 0 }], 700).finished;
+    await $('#pick').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, fill: 'forwards' }).finished;
     $('#pick').hidden = true;
     go();
   }

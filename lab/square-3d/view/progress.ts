@@ -47,6 +47,8 @@ export class Progress {
   private lines = sheet();
   private live = 0;
   private over = false;
+  /** the scene is made; what's left is only drawing */
+  private built = false;
   private stuck = false;
   /** steps are handled in order, though their pictures take time to unpack */
   private last: Promise<void> = Promise.resolve();
@@ -288,7 +290,7 @@ export class Progress {
   private final = 0;
   private tell(now: number, line: string) {
     const live = !this.over && !this.stuck;
-    if (live) this.final = ((now - this.began) / 1000) * this.rate;
+    if (live && !this.built) this.final = ((now - this.began) / 1000) * this.rate;
     const v = Math.floor(this.final);
     this.put(this.at('.clock b'), `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`);
     this.put(this.at('.clock span'), line);
@@ -314,6 +316,7 @@ export class Progress {
   }
   /** once the last layer has had its turn */
   async finish() {
+    this.built = true;
     await this.last;
     const s = this.shown.at(-1),
       left = s ? s.from + SWEEP + 700 - performance.now() : 0;
