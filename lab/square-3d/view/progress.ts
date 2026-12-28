@@ -112,8 +112,13 @@ export class Progress {
       old = this.shown.find(s => s.part === step.part);
     /* more of the same survey takes the place of what there was */
     if (old) {
-      old.image?.close();
-      return void Object.assign(old, { step, image: image ?? old.image });
+      /* a survey that failed half way takes its picture with it */
+      if (image || step.none) {
+        old.image?.close();
+        old.image = image;
+      }
+      old.step = step;
+      return;
     }
     const now = performance.now(),
       s: Shown = {
@@ -124,7 +129,7 @@ export class Progress {
         from: Math.max(now, (this.shown.at(-1)?.from ?? -Infinity) + TURN),
       };
     if (step.part === 'map') this.trace(step);
-    if (step.trees) this.plant(s, bytes(step.trees));
+    if (step.trees !== undefined) this.plant(s, bytes(step.trees));
     if (step.rings) this.raise(s, step.rings);
     this.shown.push(s);
   }

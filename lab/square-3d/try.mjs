@@ -275,12 +275,29 @@ await p.waitForTimeout(1500);
 ok('New square returns to the map', await p.locator('#pick').isVisible());
 await p.screenshot({ path: out + '/phone-pick.jpg', type: 'jpeg', quality: 88 });
 /* a build that fails says why, and gives the map back */
-await p.route('**/build', r =>
-  r.fulfill({ body: '{"log":"  0.4s  map read"}\n{"error":"no aerial photo of this place"}\n' }),
-);
+const image = await p.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1000;
+    return c.toDataURL('image/jpeg').split(',')[1];
+  }),
+  told = [
+    { log: '  0.4s  map read' },
+    /* a survey that stops half way, and a place without a tree: the drawing has to go on */
+    { step: { part: 'laser', t: 1, note: '1 million points so far', done: false, image } },
+    { step: { part: 'laser', t: 2, note: "didn't load this time", done: true, none: true } },
+    { step: { part: 'trees', t: 3, note: 'none here', done: true, trees: '' } },
+    { step: { part: 'buildings', t: 4, note: 'none here', done: true, rings: [] } },
+    { error: 'no aerial photo of this place' },
+  ];
+await p.route('**/build', r => r.fulfill({ body: told.map(m => JSON.stringify(m) + '\n').join('') }));
 await p.locator('#go').click();
 await p.locator('#work button').waitFor();
-await p.waitForTimeout(200);
+/* each layer waits its turn */
+await p.waitForTimeout(4500);
+ok(
+  'a lost survey and a place without trees are told, and the drawing goes on',
+  (await work()).rows.slice(3).every(([, s]) => /didn't load|none here/.test(s)),
+);
 ok(
   'a failed build says why',
   (await p.locator('.notes').textContent()).includes('no aerial photo') &&
