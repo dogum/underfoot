@@ -192,15 +192,6 @@ export async function features(f: Frame, log: (s: string) => void): Promise<Feat
       }
     }
   }
-  const mid = (r: number[]) => {
-    let x = 0,
-      y = 0;
-    for (let i = 0; i < r.length; i += 2) {
-      x += r[i];
-      y += r[i + 1];
-    }
-    return [(x * 2) / r.length, (y * 2) / r.length];
-  };
   const inside = (b: Building) => b.ring.every(v => Math.abs(v) < H);
   const buildings: Building[] = fema
     .filter(s => s.r[0])
@@ -211,22 +202,44 @@ export async function features(f: Frame, log: (s: string) => void): Promise<Feat
       from: 'fema' as const,
     }))
     .filter(b => b.ring.length >= 6 && inside(b));
-  /* OSM adds what FEMA misses, and its height where FEMA has none */
-  let extra = 0;
-  const known = buildings.map(b => ({ b, m: mid(b.ring) }));
-  for (const o of osm.filter(inside)) {
-    const [x, y] = mid(o.ring),
-      hit = known.find(k => ringContains(x, y, k.b.ring) || ringContains(k.m[0], k.m[1], o.ring));
-    if (hit) hit.b.height ??= o.height && o.height !== 5 ? o.height : null;
-    else {
-      buildings.push(o);
-      extra++;
-    }
-  }
+  const extra = combine(buildings, osm.filter(inside));
   log(
     `map: ${roads.length} road and path runs, ${water.length} water outlines, ${buildings.length} buildings (${extra} only in OSM)`,
   );
   return { roads, buildings, water, streams: chain(streams) };
+}
+const mid = (r: number[]) => {
+  let x = 0,
+    y = 0;
+  for (let i = 0; i < r.length; i += 2) {
+    x += r[i];
+    y += r[i + 1];
+  }
+  return [(x * 2) / r.length, (y * 2) / r.length];
+};
+/**
+ * OSM adds to `buildings` what FEMA misses, and its height where FEMA has none; says how many it added.
+ * Map tiles overlap, so one near an edge comes twice: a second of about the same size in the same place is a copy.
+ */
+export function combine(buildings: Building[], osm: Building[]): number {
+  const known = buildings.map(b => ({ b, m: mid(b.ring), area: 0 }));
+  let extra = 0;
+  for (const o of osm) {
+    const [x, y] = mid(o.ring),
+      area = Math.abs(ringArea(o.ring)),
+      hit = known.find(
+        k =>
+          (!k.area || Math.min(k.area, area) > 0.8 * Math.max(k.area, area)) &&
+          (ringContains(x, y, k.b.ring) || ringContains(k.m[0], k.m[1], o.ring)),
+      );
+    if (hit) hit.b.height ??= o.height && o.height !== 5 ? o.height : null;
+    else {
+      buildings.push(o);
+      known.push({ b: o, m: [x, y], area });
+      extra++;
+    }
+  }
+  return extra;
 }
 /** a stream cut at the edges of map tiles, put back together */
 export function chain(all: Features['streams'], reach = 7): Features['streams'] {

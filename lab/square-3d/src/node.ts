@@ -7,6 +7,7 @@ import { build } from './build';
 import type { Ask } from './build';
 import { trim, useCache } from './net';
 export { keepTile } from './cloud';
+export { slug } from './meta';
 
 let enc:
   | ((d: { data: Uint8ClampedArray; width: number; height: number }, o: object) => Promise<ArrayBuffer>)

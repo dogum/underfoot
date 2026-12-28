@@ -86,6 +86,7 @@ export function paint(two: Rib[], look: ReturnType<typeof reader>): number[] {
     [r, g, b] = strong.map((v, k) => (v / grey[k]) * Math.max(...grey)),
     hi = Math.max(r, g, b),
     d = hi - Math.min(r, g, b);
+  if (!d) return BARE;
   const hue = ((hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360;
   const [, , paint, least] = PAINT.find(([from, to]) => hue >= from && hue < to)!;
   return d / hi < least ? BARE : paint;

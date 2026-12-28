@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { makeScene } from './dist/node/scene.mjs';
+import { makeScene, slug as slugOf } from './dist/node/scene.mjs';
 
 const here = import.meta.dirname,
   { values: o } = parseArgs({
@@ -44,10 +44,7 @@ const { glb, meta } = await makeScene({
     cacheMB: +o['cache-mb'],
     log: o.quiet ? undefined : s => console.error(s),
   }),
-  slug = meta.name
-    .toLowerCase()
-    .replace(/[^a-z0-9.-]+/g, '-')
-    .replace(/^-|-$/g, '');
+  slug = slugOf(meta);
 mkdirSync(o.out, { recursive: true });
 const file = join(o.out, slug + '.glb');
 writeFileSync(file, glb);
